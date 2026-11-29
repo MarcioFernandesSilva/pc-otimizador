@@ -1,0 +1,514 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="PC Otimizador" Width="1200" Height="800" MinWidth="980" MinHeight="620"
+        WindowStartupLocation="CenterScreen" Background="#111318" Foreground="#E7E9EE"
+        FontFamily="Segoe UI" FontSize="13">
+  <Window.Resources>
+    <SolidColorBrush x:Key="Acento" Color="#76B900"/>
+    <SolidColorBrush x:Key="Card" Color="#1B1E25"/>
+    <SolidColorBrush x:Key="Borda" Color="#2A2E37"/>
+    <SolidColorBrush x:Key="Texto2" Color="#9AA3B2"/>
+    <SolidColorBrush x:Key="Aviso" Color="#F0A23B"/>
+
+    <Style TargetType="Button">
+      <Setter Property="Background" Value="{StaticResource Acento}"/>
+      <Setter Property="Foreground" Value="#0B0D10"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="14,7"/>
+      <Setter Property="Margin" Value="0,0,8,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.85"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.35"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Sec" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Background" Value="#2A2E37"/>
+      <Setter Property="Foreground" Value="#E7E9EE"/>
+    </Style>
+    <Style x:Key="Perigo" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Background" Value="#C0392B"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style TargetType="CheckBox">
+      <Setter Property="Foreground" Value="#E7E9EE"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style x:Key="Cartao" TargetType="Border">
+      <Setter Property="Background" Value="{StaticResource Card}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource Borda}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="10"/>
+      <Setter Property="Padding" Value="18"/>
+      <Setter Property="Margin" Value="0,0,0,14"/>
+    </Style>
+    <Style x:Key="Titulo" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="24"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Margin" Value="0,0,0,4"/>
+    </Style>
+    <Style x:Key="Sub" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource Texto2}"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+      <Setter Property="Margin" Value="0,0,0,16"/>
+    </Style>
+    <Style x:Key="H2" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="16"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Margin" Value="0,0,0,10"/>
+    </Style>
+    <Style TargetType="ProgressBar">
+      <Setter Property="Height" Value="10"/>
+      <Setter Property="Background" Value="#2A2E37"/>
+      <Setter Property="Foreground" Value="{StaticResource Acento}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+    <Style TargetType="ComboBox">
+      <Setter Property="Padding" Value="8,5"/>
+      <Setter Property="MinWidth" Value="220"/>
+    </Style>
+    <Style x:Key="NavItem" TargetType="ListBoxItem">
+      <Setter Property="Foreground" Value="#C9CED8"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border x:Name="b" Padding="14,10" Margin="8,2" CornerRadius="8" Background="Transparent">
+              <ContentPresenter/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#1A1D24"/></Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="b" Property="Background" Value="#232833"/>
+                <Setter Property="Foreground" Value="{StaticResource Acento}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="DataGrid">
+      <Setter Property="Background" Value="{StaticResource Card}"/>
+      <Setter Property="RowBackground" Value="{StaticResource Card}"/>
+      <Setter Property="AlternatingRowBackground" Value="#1F232B"/>
+      <Setter Property="Foreground" Value="#E7E9EE"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="GridLinesVisibility" Value="None"/>
+      <Setter Property="HeadersVisibility" Value="Column"/>
+      <Setter Property="AutoGenerateColumns" Value="False"/>
+      <Setter Property="IsReadOnly" Value="True"/>
+      <Setter Property="CanUserAddRows" Value="False"/>
+      <Setter Property="SelectionMode" Value="Extended"/>
+      <Setter Property="RowHeight" Value="28"/>
+    </Style>
+    <Style TargetType="DataGridColumnHeader">
+      <Setter Property="Background" Value="#232833"/>
+      <Setter Property="Foreground" Value="{StaticResource Texto2}"/>
+      <Setter Property="Padding" Value="8,6"/>
+      <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+    <Style TargetType="DataGridCell">
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="6,0"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Style.Triggers>
+        <Trigger Property="IsSelected" Value="True">
+          <Setter Property="Background" Value="#34421F"/>
+          <Setter Property="Foreground" Value="White"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+  </Window.Resources>
+
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="235"/>
+      <ColumnDefinition Width="*"/>
+    </Grid.ColumnDefinitions>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="110"/>
+    </Grid.RowDefinitions>
+
+    <!-- Menu lateral -->
+    <Border Grid.RowSpan="2" Background="#0C0E12">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Margin="22,22,10,18">
+          <TextBlock Text="PC Otimizador" FontSize="20" FontWeight="Bold"/>
+          <TextBlock Text="sem overclock, tudo reversível" Foreground="{StaticResource Texto2}" FontSize="12"/>
+        </StackPanel>
+        <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Margin="22,10,12,18" Foreground="{StaticResource Texto2}" TextWrapping="Wrap" FontSize="12" Text="Pronto."/>
+        <ListBox x:Name="Nav" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource NavItem}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBoxItem><TextBlock><Run FontFamily="Segoe MDL2 Assets" Text="&#xE80F;"/>   Início</TextBlock></ListBoxItem>
+          <ListBoxItem><TextBlock><Run FontFamily="Segoe MDL2 Assets" Text="&#xEDA2;"/>   Armazenamento</TextBlock></ListBoxItem>
+          <ListBoxItem><TextBlock><Run FontFamily="Segoe MDL2 Assets" Text="&#xE774;"/>   Navegadores e programas</TextBlock></ListBoxItem>
+          <ListBoxItem><TextBlock><Run FontFamily="Segoe MDL2 Assets" Text="&#xE7FC;"/>   Jogos e placa de vídeo</TextBlock></ListBoxItem>
+          <ListBoxItem><TextBlock><Run FontFamily="Segoe MDL2 Assets" Text="&#xE90F;"/>   Serviços do Windows</TextBlock></ListBoxItem>
+          <ListBoxItem><TextBlock><Run FontFamily="Segoe MDL2 Assets" Text="&#xE7E8;"/>   Inicialização</TextBlock></ListBoxItem>
+          <ListBoxItem><TextBlock><Run FontFamily="Segoe MDL2 Assets" Text="&#xE771;"/>   Aparência</TextBlock></ListBoxItem>
+          <ListBoxItem><TextBlock><Run FontFamily="Segoe MDL2 Assets" Text="&#xE72E;"/>   Segundo plano e apps</TextBlock></ListBoxItem>
+          <ListBoxItem><TextBlock><Run FontFamily="Segoe MDL2 Assets" Text="&#xEA18;"/>   Segurança</TextBlock></ListBoxItem>
+          <ListBoxItem><TextBlock><Run FontFamily="Segoe MDL2 Assets" Text="&#xE81C;"/>   Backup e desfazer</TextBlock></ListBoxItem>
+        </ListBox>
+      </DockPanel>
+    </Border>
+
+    <!-- Conteudo -->
+    <Grid Grid.Column="1" x:Name="Paginas" Margin="28,22,22,10">
+
+      <!-- 0 Inicio -->
+      <ScrollViewer x:Name="Pag0" VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Titulo}" Text="Visão geral"/>
+          <TextBlock Style="{StaticResource Sub}" x:Name="InfoSistema" Text="Carregando..."/>
+          <UniformGrid Columns="3" Margin="0,0,-14,0">
+            <Border Style="{StaticResource Cartao}" Margin="0,0,14,14">
+              <StackPanel>
+                <TextBlock Text="PROCESSADOR" Foreground="{StaticResource Texto2}" FontSize="11"/>
+                <TextBlock x:Name="CpuTxt" Text="--%" FontSize="34" FontWeight="SemiBold"/>
+                <ProgressBar x:Name="CpuBar" Maximum="100"/>
+                <TextBlock x:Name="CpuNome" Foreground="{StaticResource Texto2}" FontSize="12" Margin="0,8,0,0" TextTrimming="CharacterEllipsis"/>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Cartao}" Margin="0,0,14,14">
+              <StackPanel>
+                <TextBlock Text="MEMÓRIA RAM" Foreground="{StaticResource Texto2}" FontSize="11"/>
+                <TextBlock x:Name="RamTxt" Text="--%" FontSize="34" FontWeight="SemiBold"/>
+                <ProgressBar x:Name="RamBar" Maximum="100"/>
+                <TextBlock x:Name="RamDet" Foreground="{StaticResource Texto2}" FontSize="12" Margin="0,8,0,0"/>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Cartao}" Margin="0,0,14,14">
+              <StackPanel>
+                <TextBlock Text="PLACA DE VÍDEO" Foreground="{StaticResource Texto2}" FontSize="11"/>
+                <TextBlock x:Name="GpuTxt" Text="--%" FontSize="34" FontWeight="SemiBold"/>
+                <ProgressBar x:Name="GpuBar" Maximum="100"/>
+                <TextBlock x:Name="GpuDet" Foreground="{StaticResource Texto2}" FontSize="12" Margin="0,8,0,0"/>
+              </StackPanel>
+            </Border>
+          </UniformGrid>
+          <Border Style="{StaticResource Cartao}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Discos"/>
+              <StackPanel x:Name="InicioDiscos"/>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Cartao}" BorderBrush="{StaticResource Acento}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Antes de mexer em qualquer coisa"/>
+              <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Texto2}" Margin="0,0,0,12"
+                 Text="Crie um ponto de restauração. Se algo ficar estranho depois, você volta o Windows inteiro para este momento. Além disso, cada mudança feita aqui fica registrada e pode ser desfeita em 'Backup e desfazer'."/>
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="BtnPontoInicio" Content="Criar ponto de restauração agora"/>
+                <TextBlock x:Name="PontoStatus" VerticalAlignment="Center" Foreground="{StaticResource Texto2}"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Cartao}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="O que mais pesa no seu PC agora"/>
+              <TextBlock x:Name="TopProcessos" FontFamily="Consolas" FontSize="12" Foreground="#C9CED8"/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- 1 Armazenamento -->
+      <ScrollViewer x:Name="Pag1" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Titulo}" Text="Armazenamento"/>
+          <TextBlock Style="{StaticResource Sub}" Text="As barras se atualizam sozinhas: quando você limpa ou apaga algo, dá para ver o espaço voltando."/>
+          <Border Style="{StaticResource Cartao}">
+            <StackPanel x:Name="DiscosPainel"/>
+          </Border>
+          <Border Style="{StaticResource Cartao}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Limpeza rápida"/>
+              <StackPanel x:Name="LimpezaLista"/>
+              <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                <Button x:Name="BtnLimpar" Content="Limpar selecionados"/>
+                <Button x:Name="BtnLimpezaCalc" Style="{StaticResource Sec}" Content="Recalcular"/>
+                <Button x:Name="BtnDism" Style="{StaticResource Sec}" Content="Limpeza profunda do Windows (DISM, demora)"/>
+                <Button x:Name="BtnHiber" Style="{StaticResource Sec}" Content="Desligar hibernação"/>
+              </StackPanel>
+              <TextBlock x:Name="LimpezaInfo" Foreground="{StaticResource Texto2}" Margin="0,10,0,0" TextWrapping="Wrap"/>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Cartao}" x:Name="CardVhd">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Docker e Linux (WSL)"/>
+              <TextBlock Foreground="{StaticResource Texto2}" TextWrapping="Wrap" Margin="0,0,0,10" FontSize="12"
+                Text="Os discos virtuais crescem e nunca encolhem sozinhos, mesmo depois que você apaga coisas lá dentro. Compactar devolve o espaço vazio para o Windows sem apagar nada. Para liberar ainda mais, rode antes 'Limpar o que o Docker não usa' (precisa do Docker Desktop aberto)."/>
+              <StackPanel x:Name="VhdLista"/>
+              <WrapPanel Margin="0,10,0,0">
+                <Button x:Name="BtnCompactar" Content="Compactar discos marcados" Margin="0,0,8,8"/>
+                <Button x:Name="BtnDockerDf" Style="{StaticResource Sec}" Content="Ver o que o Docker está usando" Margin="0,0,8,8"/>
+                <Button x:Name="BtnDockerPrune" Style="{StaticResource Sec}" Content="Limpar o que o Docker não usa" Margin="0,0,8,8"/>
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Cartao}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="O que está ocupando espaço"/>
+              <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                <ComboBox x:Name="AnaliseDrive" Margin="0,0,8,0"/>
+                <Button x:Name="BtnEscolherPasta" Style="{StaticResource Sec}" Content="Escolher pasta..."/>
+                <Button x:Name="BtnAnalisar" Content="Analisar"/>
+                <Button x:Name="BtnCancelarAnalise" Style="{StaticResource Sec}" Content="Parar" IsEnabled="False"/>
+                <TextBlock x:Name="AnaliseProgresso" VerticalAlignment="Center" Foreground="{StaticResource Texto2}" TextTrimming="CharacterEllipsis" MaxWidth="380"/>
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                <Button x:Name="BtnVerPastas" Style="{StaticResource Sec}" Content="Pastas"/>
+                <Button x:Name="BtnVerArquivos" Style="{StaticResource Sec}" Content="Maiores arquivos (50 MB ou mais)"/>
+                <Button x:Name="BtnSubir" Style="{StaticResource Sec}" Content="&#x2191; Pasta acima"/>
+                <TextBlock x:Name="CaminhoAtual" VerticalAlignment="Center" Foreground="{StaticResource Texto2}" TextTrimming="CharacterEllipsis" MaxWidth="420"/>
+              </StackPanel>
+              <DataGrid x:Name="GridPastas" Height="380">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Nome" Binding="{Binding Nome}" Width="2*"/>
+                  <DataGridTextColumn Header="Tamanho" Binding="{Binding TamanhoTexto}" Width="85"/>
+                  <DataGridTemplateColumn Header="Do total" Width="110">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate><ProgressBar Value="{Binding Pct, Mode=OneWay}" Maximum="100" Height="8" Margin="4,0"/></DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTemplateColumn Header="Pode apagar?" Width="105">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate><TextBlock Text="{Binding Pode}" Foreground="{Binding Cor}" FontWeight="SemiBold" VerticalAlignment="Center"/></DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTextColumn Header="O que é" Binding="{Binding Oque}" Width="3*"/>
+                </DataGrid.Columns>
+              </DataGrid>
+              <DataGrid x:Name="GridArquivos" Height="380" Visibility="Collapsed">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Tamanho" Binding="{Binding TamanhoTexto}" Width="85"/>
+                  <DataGridTemplateColumn Header="Pode apagar?" Width="105">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate><TextBlock Text="{Binding Pode}" Foreground="{Binding Cor}" FontWeight="SemiBold" VerticalAlignment="Center"/></DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTextColumn Header="O que é" Binding="{Binding Oque}" Width="2*"/>
+                  <DataGridTextColumn Header="Arquivo" Binding="{Binding Caminho}" Width="3*"/>
+                </DataGrid.Columns>
+              </DataGrid>
+              <Border x:Name="Detalhe" Background="#14171D" CornerRadius="8" Padding="14,10" Margin="0,10,0,0" BorderThickness="1" BorderBrush="{StaticResource Borda}">
+                <StackPanel>
+                  <TextBlock x:Name="DetalheTitulo" FontWeight="SemiBold" TextWrapping="Wrap" Text="Clique numa linha para ver o que ela é e se pode apagar."/>
+                  <TextBlock x:Name="DetalheTexto" Foreground="#C9CED8" TextWrapping="Wrap" Margin="0,4,0,0" FontSize="12"/>
+                  <TextBlock x:Name="DetalheCaminho" Foreground="{StaticResource Texto2}" TextWrapping="Wrap" Margin="0,4,0,0" FontSize="11" FontFamily="Consolas"/>
+                </StackPanel>
+              </Border>
+              <TextBlock Foreground="{StaticResource Texto2}" Margin="0,8,0,8" TextWrapping="Wrap" FontSize="12"
+                Text="Dê dois cliques numa pasta para entrar nela. Itens marcados com 'Não' ficam bloqueados: o painel acima explica o jeito certo de liberar aquele espaço."/>
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="BtnLixeira" Style="{StaticResource Sec}" Content="Mover para a Lixeira"/>
+                <Button x:Name="BtnExcluir" Style="{StaticResource Perigo}" Content="Excluir permanentemente"/>
+                <Button x:Name="BtnAbrirExplorer" Style="{StaticResource Sec}" Content="Abrir no Explorer"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- 9 Navegadores e programas -->
+      <ScrollViewer x:Name="Pag9" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Titulo}" Text="Navegadores e programas"/>
+          <TextBlock Style="{StaticResource Sub}" Text="Você escolhe o que apagar em cada programa. Já vem marcado só o que é seguro (cache): não desloga de nada. Dados de sites ficam desmarcados e você escolhe site por site. Senhas, cookies, histórico e favoritos nunca são tocados."/>
+          <Border Style="{StaticResource Cartao}" BorderBrush="{StaticResource Aviso}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="E a RAM?"/>
+              <TextBlock TextWrapping="Wrap" Foreground="#C9CED8" LineHeight="20">
+                Limpar o cache libera espaço em disco, mas não libera RAM. O que gasta RAM no navegador são as abas abertas e as extensões.
+                No Firefox, digite <Run FontFamily="Consolas" Foreground="#76B900" Text="about:processes"/> na barra de endereço para ver quanto cada aba gasta, e
+                <Run FontFamily="Consolas" Foreground="#76B900" Text="about:unloads"/> para descarregar abas paradas.
+                No fim desta página tem ajustes que reduzem a RAM dos navegadores.
+              </TextBlock>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Cartao}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="O que dá para limpar"/>
+              <TextBlock x:Name="ProgCarregando" Text="Procurando e medindo os dados dos programas..." Foreground="{StaticResource Texto2}"/>
+              <StackPanel x:Name="ProgLista"/>
+              <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                <Button x:Name="BtnProgLimpar" Content="Limpar selecionados"/>
+                <Button x:Name="BtnProgCalc" Style="{StaticResource Sec}" Content="Recalcular"/>
+                <TextBlock x:Name="ProgInfo" VerticalAlignment="Center" Foreground="{StaticResource Texto2}" Margin="8,0,0,0"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Cartao}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Ajustes de RAM e disco dos navegadores"/>
+              <StackPanel x:Name="Grupo_Navegadores"/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- 2 Jogos -->
+      <ScrollViewer x:Name="Pag2" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Titulo}" Text="Jogos e placa de vídeo"/>
+          <TextBlock Style="{StaticResource Sub}" Text="Nada aqui é overclock: são configurações que o Windows e o driver já oferecem."/>
+          <Border Style="{StaticResource Cartao}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Plano de energia"/>
+              <StackPanel Orientation="Horizontal">
+                <ComboBox x:Name="PlanoCombo" MinWidth="320" Margin="0,0,8,0"/>
+                <Button x:Name="BtnPlanoAplicar" Content="Usar este plano"/>
+                <Button x:Name="BtnPlanoCriar" Style="{StaticResource Sec}" Content="Criar plano 'Desempenho Máximo'"/>
+              </StackPanel>
+              <TextBlock Foreground="{StaticResource Texto2}" Margin="0,8,0,0" TextWrapping="Wrap" FontSize="12" Text="Em PC de mesa, 'Desempenho Máximo' ou 'Alto desempenho' evita que o processador reduza a velocidade no meio do jogo."/>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Cartao}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Placa de vídeo NVIDIA (configuração global do driver)"/>
+              <TextBlock x:Name="NvInfo" Foreground="{StaticResource Texto2}" Margin="0,0,0,12" TextWrapping="Wrap"/>
+              <Grid x:Name="NvGrid">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="260"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              </Grid>
+              <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                <Button x:Name="BtnNvAplicar" Content="Aplicar na placa de vídeo"/>
+                <Button x:Name="BtnNvPadrao" Style="{StaticResource Sec}" Content="Voltar tudo ao padrão do driver"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Cartao}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Ajustes do Windows para jogos"/>
+              <StackPanel x:Name="Grupo_Jogos"/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- 3 Servicos -->
+      <ScrollViewer x:Name="Pag3" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Titulo}" Text="Serviços do Windows"/>
+          <TextBlock Style="{StaticResource Sub}" Text="Marque o que você quer DESATIVAR. O que está marcado já está desativado. Desmarque para religar."/>
+          <Border Style="{StaticResource Cartao}"><StackPanel x:Name="Grupo_Servicos"/></Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- 4 Inicializacao -->
+      <ScrollViewer x:Name="Pag4" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Titulo}" Text="Inicialização"/>
+          <TextBlock Style="{StaticResource Sub}" Text="Menos coisa abrindo junto com o Windows = boot mais rápido e mais RAM livre para o jogo. Nada é apagado: é o mesmo que desativar no Gerenciador de Tarefas."/>
+          <Border Style="{StaticResource Cartao}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Programas que abrem com o Windows (marcado = abre)"/>
+              <StackPanel x:Name="InicioApps"/>
+              <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                <Button x:Name="BtnInicioAplicar" Content="Aplicar mudanças"/>
+                <Button x:Name="BtnInicioRecarregar" Style="{StaticResource Sec}" Content="Recarregar"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Cartao}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Serviços de outros programas (marcado = inicia automático)"/>
+              <TextBlock Foreground="{StaticResource Texto2}" TextWrapping="Wrap" Margin="0,0,0,10" FontSize="12"
+                Text="Desmarcar muda para 'Manual': o serviço não abre no boot, mas o programa ainda consegue iniciá-lo quando precisar. Não desmarque antivírus, anti-cheat (Vanguard, EasyAntiCheat) nem drivers de áudio e vídeo."/>
+              <TextBlock x:Name="TercCarregando" Text="Carregando..." Foreground="{StaticResource Texto2}"/>
+              <StackPanel x:Name="ServicosTerceiros"/>
+              <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                <Button x:Name="BtnTercAplicar" Content="Aplicar mudanças"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- 5 Aparencia -->
+      <ScrollViewer x:Name="Pag5" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Titulo}" Text="Aparência"/>
+          <TextBlock Style="{StaticResource Sub}" Text="Visual mais leve deixa o Windows mais responsivo. Algumas opções só aparecem depois de sair e entrar na conta."/>
+          <Border Style="{StaticResource Cartao}"><StackPanel x:Name="Grupo_Aparencia"/></Border>
+          <Button x:Name="BtnReiniciarExplorer" Style="{StaticResource Sec}" Content="Reiniciar o Explorer (aplica parte das mudanças na hora)" HorizontalAlignment="Left"/>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- 6 Segundo plano -->
+      <ScrollViewer x:Name="Pag6" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Titulo}" Text="Segundo plano, privacidade e apps"/>
+          <TextBlock Style="{StaticResource Sub}" Text="Coisas que rodam escondidas gastando RAM, disco e internet."/>
+          <Border Style="{StaticResource Cartao}"><StackPanel x:Name="Grupo_Privacidade"/></Border>
+          <Border Style="{StaticResource Cartao}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Apps que vêm com o Windows"/>
+              <TextBlock Foreground="{StaticResource Texto2}" TextWrapping="Wrap" Margin="0,0,0,10" FontSize="12" Text="Marque os que quer remover. Dá para reinstalar qualquer um depois pela Microsoft Store."/>
+              <StackPanel x:Name="AppsLista"/>
+              <Button x:Name="BtnAppsRemover" Content="Remover selecionados" HorizontalAlignment="Left" Margin="0,12,0,0"/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- 7 Seguranca -->
+      <Grid x:Name="Pag7" Visibility="Collapsed">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <StackPanel>
+          <TextBlock Style="{StaticResource Titulo}" Text="Segurança"/>
+          <TextBlock Style="{StaticResource Sub}" Text="Procura mineradores, programas sem assinatura e truques que vírus usam para iniciar escondidos. Rode com os jogos FECHADOS: minerador costuma trabalhar quando o PC está parado."/>
+          <WrapPanel Margin="0,0,0,12">
+            <Button x:Name="BtnVarrer" Content="Procurar mineradores e processos suspeitos" Margin="0,0,8,8"/>
+            <Button x:Name="BtnDefRapida" Style="{StaticResource Sec}" Content="Defender: verificação rápida" Margin="0,0,8,8"/>
+            <Button x:Name="BtnDefPasta" Style="{StaticResource Sec}" Content="Defender: verificar uma pasta (ex.: jogos)" Margin="0,0,8,8"/>
+            <Button x:Name="BtnDefCompleta" Style="{StaticResource Sec}" Content="Defender: verificação completa (horas)" Margin="0,0,8,8"/>
+          </WrapPanel>
+        </StackPanel>
+        <TextBox x:Name="SegResultado" Grid.Row="1" IsReadOnly="True" Background="#0C0E12" Foreground="#C9CED8" BorderBrush="{StaticResource Borda}"
+                 FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Padding="10" Margin="0,0,0,8"/>
+      </Grid>
+
+      <!-- 8 Backup -->
+      <ScrollViewer x:Name="Pag8" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Titulo}" Text="Backup e desfazer"/>
+          <TextBlock Style="{StaticResource Sub}" Text="Duas redes de segurança: o ponto de restauração do Windows (volta tudo) e o registro de cada mudança feita por este app (desfaz só ela)."/>
+          <Border Style="{StaticResource Cartao}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Ponto de restauração do Windows"/>
+              <TextBlock x:Name="PontoStatus2" Foreground="{StaticResource Texto2}" Margin="0,0,0,10"/>
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="BtnPonto" Content="Criar ponto de restauração"/>
+                <Button x:Name="BtnRstrui" Style="{StaticResource Sec}" Content="Abrir Restauração do Sistema"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Cartao}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Mudanças feitas por este app"/>
+              <ListBox x:Name="SessoesLista" Height="300" Background="#0C0E12" Foreground="#E7E9EE" BorderBrush="{StaticResource Borda}" Padding="4"/>
+              <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                <Button x:Name="BtnDesfazer" Content="Desfazer a selecionada"/>
+                <Button x:Name="BtnAbrirBackups" Style="{StaticResource Sec}" Content="Abrir pasta de backups"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+
+    <!-- Registro de atividades -->
+    <TextBox x:Name="LogBox" Grid.Row="1" Grid.Column="1" Margin="28,0,22,16" IsReadOnly="True" Background="#0C0E12" Foreground="#8D96A6"
+             BorderBrush="{StaticResource Borda}" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Padding="8"/>
+  </Grid>
+</Window>
