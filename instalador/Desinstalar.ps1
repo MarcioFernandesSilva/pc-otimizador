@@ -14,7 +14,7 @@ if ($PSScriptRoot -ieq $Pasta) {
 }
 
 if (-not $Silencioso) {
-    $r = [Windows.MessageBox]::Show("Desinstalar o PC Otimizador?`n`nAs configurações que você mudou com ele continuam como estão. Se quiser voltar alguma, use 'Backup e desfazer' ANTES de desinstalar, porque o histórico de mudanças é apagado junto.", 'PC Otimizador', 'YesNo', 'Question')
+    $r = [Windows.MessageBox]::Show("Desinstalar o PC Otimizador?`n`nAs configurações que você mudou com ele continuam como estão. Se quiser voltar alguma, use 'Backup e desfazer' ANTES de desinstalar, porque o histórico de mudanças é apagado junto.", 'PC Otimizador', 'YesNo', 'Question', 'No')
     if ($r -ne 'Yes') { exit }
 }
 Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*PC-Otimizador*Otimizador.ps1*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }

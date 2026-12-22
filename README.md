@@ -1,6 +1,6 @@
 # PC Otimizador
 
-App para Windows 10/11 que deixa o PC mais leve, limpa o disco e procura mineradores, **sem overclock** e com **tudo reversível**.
+App para Windows 10/11 que deixa o PC mais leve, limpa o disco e procura mineradores, **sem overclock**. Os ajustes de configuração ficam registrados para desfazer; **apagar arquivos não tem volta**.
 
 ## ⬇️ [Baixar o PC Otimizador](https://github.com/MarcioFernandesSilva/pc-otimizador/releases/latest/download/PC-Otimizador-Setup.exe)
 
@@ -16,12 +16,14 @@ Para desinstalar: **Configurações → Aplicativos → PC Otimizador**, ou o at
 
 ![Jogos e placa de vídeo](docs/jogos.png)
 
+Mudanças de cada versão: [MUDANCAS.md](MUDANCAS.md). Se você tem a 1.0.0, atualize.
+
 ## O que tem
 
 | Página | O que faz |
 |---|---|
 | **Início** | CPU, RAM e placa de vídeo ao vivo, espaço dos discos, programas que mais pesam e o botão de ponto de restauração. |
-| **Armazenamento** | Barras dos discos que se atualizam sozinhas (mostram quanto você já liberou). Limpeza rápida de `%TEMP%`, `Windows\Temp`, Lixeira, cache do Windows Update, relatórios de erro e caches de shader. Analisador de espaço: mostra as pastas e os arquivos que mais ocupam, diz **o que é cada um e se pode apagar**, e bloqueia o que é importante (Windows, programas instalados, partes de jogos, discos de Docker/WSL). Também compacta os discos virtuais do Docker e do WSL sem apagar nada. |
+| **Armazenamento** | Barras dos discos que se atualizam sozinhas (mostram quanto você já liberou). Limpeza rápida de `%TEMP%`, `Windows\Temp`, Lixeira, cache do Windows Update, relatórios de erro e caches de shader. Analisador de espaço: mostra as pastas e os arquivos que mais ocupam, diz **o que é cada um e se pode apagar**, e bloqueia o que é importante (Windows, programas instalados, partes de jogos, discos de Docker/WSL), inclusive quando está dentro da pasta escolhida. Também compacta os discos virtuais do Docker e do WSL sem apagar nada. |
 | **Navegadores e programas** | Limpeza por programa: Firefox, Chrome, Edge, Brave (cada perfil separado), Discord, CapCut (versões antigas), Steam, Epic, VS Code, caches de npm/pip etc. O cache já vem marcado porque não desloga de nada. Os dados de sites aparecem **site por site** (ex.: WhatsApp Web, Gmail), desmarcados e com aviso. Senhas, cookies, histórico e favoritos nunca são tocados. Também tem ajustes de RAM e disco para Firefox, Chrome, Edge e Brave. |
 | **Jogos e placa de vídeo** | Plano de energia, configurações globais da NVIDIA (energia, baixa latência, VSync, filtragem, limite de FPS), Modo de Jogo, desligar Xbox Game Bar e gravação, HAGS, prioridade para jogos e aceleração do mouse. |
 | **Serviços do Windows** | Localização, Email/Calendário, telemetria, Xbox, impressão, Bluetooth, indexação, SysMain etc. Cada um vem com um aviso do que deixa de funcionar. |
@@ -40,7 +42,11 @@ Para desinstalar: **Configurações → Aplicativos → PC Otimizador**, ou o at
 2. **Registro de mudanças**: cada vez que você aplica algo, o valor antigo de cada configuração fica salvo.
    Em "Backup e desfazer" você desfaz só aquela sessão.
 
-Exceções: limpeza de arquivos e exclusões são permanentes, por natureza. Apps removidos voltam pela Microsoft Store.
+**Nem tudo dá para desfazer:**
+
+- Limpeza rápida, limpeza de navegadores e programas, "Excluir permanentemente", esvaziar a Lixeira, DISM e a limpeza do Docker apagam de vez.
+- Dados de sites apagados (rascunhos, dados offline) não voltam.
+- Apps removidos não voltam pelo app: só reinstalando pela Microsoft Store, quando ainda estiverem lá, e os dados deles podem se perder.
 
 ## O que ele não faz, de propósito
 
@@ -66,6 +72,7 @@ build.ps1                 gera dist/PC-Otimizador-Setup.exe (usa o IExpress do W
 ```
 
 - Rodar direto do código: dois cliques em `Abrir PC Otimizador.bat`.
+- Testes (só mexem em pastas temporárias que eles mesmos criam): `powershell -ExecutionPolicy Bypass -File testes\testar.ps1`
 - Testar a interface sem aplicar nada: `powershell -ExecutionPolicy Bypass -File app\Otimizador.ps1 -Teste`
   (passa pelas páginas, salva capturas em `%TEMP%\otimizador-telas` e fecha).
 - Gerar o instalador: `powershell -ExecutionPolicy Bypass -File build.ps1 -Versao 1.0.1`

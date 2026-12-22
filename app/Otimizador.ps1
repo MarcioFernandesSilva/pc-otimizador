@@ -36,7 +36,11 @@ function Log($msg) {
 }
 function Set-Status($t) { $UI.Status.Text = $t }
 function Update-Tela { $Win.Dispatcher.Invoke([Action] {}, [Windows.Threading.DispatcherPriority]::Background) }
-function Perguntar($texto, $botoes = 'YesNo', $icone = 'Question') { [Windows.MessageBox]::Show($Win, $texto, 'PC Otimizador', $botoes, $icone) }
+# Nas perguntas Sim/Não o botão padrão é sempre "Não": Enter sem ler nunca apaga nada
+function Perguntar($texto, $botoes = 'YesNo', $icone = 'Question') {
+    $padrao = switch ($botoes) { 'YesNo' { 'No' } 'YesNoCancel' { 'Cancel' } default { 'OK' } }
+    [Windows.MessageBox]::Show($Win, $texto, 'PC Otimizador', $botoes, $icone, $padrao)
+}
 function Fmt($b) { [Disco]::Fmt([long]$b) }
 
 # ============================================================ Tarefas em segundo plano
@@ -53,7 +57,8 @@ $TimerTarefas = New-Object Windows.Threading.DispatcherTimer
 $TimerTarefas.Interval = [TimeSpan]::FromMilliseconds(200)
 $TimerTarefas.Add_Tick({
     foreach ($t in @($script:Tarefas)) {
-        if (-not $t.H.IsCompleted) { continue }
+        # um aviso aberto dentro de Fim deixa o relogio rodar de novo: nao tratar a mesma tarefa duas vezes
+        if (-not $script:Tarefas.Contains($t) -or -not $t.H.IsCompleted) { continue }
         $script:Tarefas.Remove($t)
         $out = @(); $erros = @()
         try { $out = @($t.PS.EndInvoke($t.H)); $erros = @($t.PS.Streams.Error) } catch { $erros = @($_) }
@@ -220,7 +225,8 @@ function Invoke-Limpeza {
     $sel = @($script:LimpezaCtl | Where-Object { $_.IsChecked })
     if (-not $sel) { Log 'Nenhum item de limpeza marcado.'; return }
     $nomes = ($sel | ForEach-Object { "  -  $($_.Tag.Dados.Nome)  ($((Get-TextoTamanho $_).Text))" }) -join "`n"
-    if ((Perguntar "Apagar de vez:`n`n$nomes`n`nSão só arquivos temporários e caches, mas não dá para desfazer." 'YesNo' 'Warning') -ne 'Yes') { return }
+    $lixo = if ($sel | Where-Object { $_.Tag.Dados.Lixeira }) { "`n`nA LIXEIRA DE TODOS OS DISCOS será esvaziada ($([Lixeira]::Itens()) item(ns)). Pode haver arquivos seus lá dentro: confira antes." } else { '' }
+    if ((Perguntar "Apagar de vez:`n`n$nomes$lixo`n`nNão dá para desfazer." 'YesNo' 'Warning') -ne 'Yes') { return }
     $UI.BtnLimpar.IsEnabled = $false
     Start-Tarefa 'Limpando' {
         $ids = $args[0]
@@ -295,7 +301,30 @@ function Invoke-Excluir([bool]$Permanente) {
     $grid = if ($script:VendoArquivos) { $UI.GridArquivos } else { $UI.GridPastas }
     $sel = @($grid.SelectedItems | ForEach-Object { [pscustomobject]@{ Caminho = $_.Caminho; Bytes = [long]$_.Bytes; Nivel = $_.Nivel; Oque = $_.Oque; Dica = $_.Dica } })
     if (-not $sel) { Log 'Selecione uma ou mais linhas na lista primeiro.'; return }
-    $bloq = @($sel | Where-Object { $_.Nivel -eq 'Não' -or (Test-CaminhoProtegido $_.Caminho) })
+    # Pasta grande demora para verificar: roda em segundo plano para a janela nao travar
+    $script:Excluir = @{ Sel = $sel; Permanente = $Permanente }
+    Set-Ocupado 'Verificando...'
+    Start-Tarefa 'Verificando' {
+        foreach ($s in $args[0]) { [pscustomobject]@{ Caminho = $s.Caminho; Motivo = (Get-MotivoBloqueio $s.Caminho) } }
+    } -Argumentos @(, $sel) -Fim {
+        param($o)
+        Set-Ocupado $null
+        Confirm-Excluir $script:Excluir.Sel $script:Excluir.Permanente @($o)
+    }
+}
+function Set-Ocupado($Texto) {
+    $UI.BtnLixeira.IsEnabled = -not $Texto; $UI.BtnExcluir.IsEnabled = -not $Texto
+    if ($Texto) { $UI.DetalheTitulo.Text = $Texto }
+    else { $UI.DetalheTitulo.Text = 'Clique numa linha para ver o que ela é e se pode apagar.' }
+}
+function Confirm-Excluir($sel, [bool]$Permanente, $verificados) {
+    # sem resposta da verificacao para todos os itens, nada e apagado
+    if ($verificados.Count -ne @($sel).Count) { Log 'A verificação falhou: nada foi apagado.'; return }
+    for ($k = 0; $k -lt @($sel).Count; $k++) {
+        $s = @($sel)[$k]; $motivo = $verificados[$k].Motivo
+        if ($motivo -and $s.Nivel -ne 'Não') { $s.Oque = $motivo; $s.Dica = 'Entre na pasta e escolha só o que quer apagar.'; $s.Nivel = 'Não' }
+    }
+    $bloq = @($sel | Where-Object { $_.Nivel -eq 'Não' })
     if ($bloq) {
         $txtB = ($bloq | Select-Object -First 6 | ForEach-Object { "$($_.Caminho)`n   $($_.Oque)`n   Como liberar: $($_.Dica)" }) -join "`n`n"
         Perguntar "O app não deixa apagar estes itens porque são importantes:`n`n$txtB" 'OK' 'Stop' | Out-Null
@@ -312,29 +341,26 @@ function Invoke-Excluir([bool]$Permanente) {
 
     if (-not $Permanente) {
         foreach ($s in $sel) {
-            try {
-                if (Test-Path -LiteralPath $s.Caminho -PathType Container) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($s.Caminho, 'OnlyErrorDialogs', 'SendToRecycleBin') }
-                else { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($s.Caminho, 'OnlyErrorDialogs', 'SendToRecycleBin') }
-                Remove-DaArvore $s.Caminho $s.Bytes; Log "Para a Lixeira: $($s.Caminho) ($(Fmt $s.Bytes))"
-            } catch { Log "Não deu para mover '$($s.Caminho)': $_" }
+            Set-Status "Verificando e movendo: $($s.Caminho)"; Update-Tela
+            $r = Invoke-ExcluirItem $s.Caminho $false
+            if ($r.Ok) { Remove-DaArvore $s.Caminho $s.Bytes; Log "Para a Lixeira: $($s.Caminho) ($(Fmt $s.Bytes))" }
+            else { Log "Não deu para mover '$($s.Caminho)': $($r.Erro)" }
             Update-Tela
         }
-        Show-No; Show-Maiores; Update-Discos; return
+        Show-No; Show-Maiores; Update-Discos; Set-Status 'Pronto.'; return
     }
+    Set-Ocupado 'Excluindo...'
     Start-Tarefa "Excluindo $($sel.Count) item(ns)" {
         foreach ($s in $args[0]) {
-            $ok = $true; $erro = ''
-            try {
-                if (Test-Path -LiteralPath $s.Caminho -PathType Container) { [void][Disco]::LimparConteudo($s.Caminho); [IO.Directory]::Delete($s.Caminho, $true) }
-                else { $f = Get-Item -LiteralPath $s.Caminho -Force; $f.Attributes = 'Normal'; $f.Delete() }
-            } catch { $ok = -not (Test-Path -LiteralPath $s.Caminho); $erro = "$_" }
-            [pscustomobject]@{ Caminho = $s.Caminho; Bytes = $s.Bytes; Ok = $ok; Erro = $erro }
+            $r = Invoke-ExcluirItem $s.Caminho $true
+            [pscustomobject]@{ Caminho = $s.Caminho; Bytes = $s.Bytes; Ok = $r.Ok; Erro = $r.Erro }
         }
     } -Argumentos @(, $sel) -Fim {
         param($o)
+        Set-Ocupado $null
         foreach ($r in $o) {
             if ($r.Ok) { Remove-DaArvore $r.Caminho $r.Bytes; Log "Excluído: $($r.Caminho) ($(Fmt $r.Bytes))" }
-            else { Log "Parte não pôde ser excluída (em uso?): $($r.Caminho) - $($r.Erro)" }
+            else { Log "Não excluído (ou só em parte): $($r.Caminho) - $($r.Erro)" }
         }
         Show-No; Show-Maiores; Update-Discos
     }
@@ -467,14 +493,15 @@ function Build-Programas {
             $sites = @($itens | Where-Object { $_.Site -and $_.Tam -gt 0 } | Sort-Object Tam -Descending)
             if ($sites) {
                 [void]$sp.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = 'Dados guardados por site'; FontWeight = 'SemiBold'; Margin = '0,10,0,2' }))
-                [void]$sp.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = 'Mensagens e arquivos que os sites guardam para funcionar mais rápido ou offline. Marque só os sites que quiser limpar: alguns podem pedir para você entrar de novo.'; Foreground = $CorTexto2; FontSize = 12; TextWrapping = 'Wrap'; Margin = '0,0,0,8' }))
+                [void]$sp.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = 'Mensagens e arquivos que os sites guardam para funcionar mais rápido ou offline. Marque só os sites que quiser limpar: alguns podem pedir para você entrar de novo, e rascunhos ou dados que só existem neste PC são perdidos para sempre.'; Foreground = $CorTexto2; FontSize = 12; TextWrapping = 'Wrap'; Margin = '0,0,0,8' }))
                 $grandes = @($sites | Select-Object -First 15)
                 foreach ($s in $grandes) { $script:ChecksProg += New-Linha $sp "$($s.Nome)   ·   $(Fmt $s.Tam)" $null $s.Aviso $false $s }
                 $resto = @($sites | Select-Object -Skip 15)
                 if ($resto) {
                     $rt = ($resto | Measure-Object Tam -Sum).Sum
-                    $junto = [pscustomobject]@{ Id = "$prog|outros"; Programa = $prog; Processos = $procs; Nome = "Outros $($resto.Count) sites menores"; Limpar = @(); Apagar = @($resto | ForEach-Object { $_.Apagar }); Marcado = $false; Aviso = $null; Site = $true; Tam = $rt }
-                    $script:ChecksProg += New-Linha $sp "Outros $($resto.Count) sites menores   ·   $(Fmt $rt)" ("Inclui: " + (($resto | Select-Object -First 8 | ForEach-Object Nome) -join ', ') + ', ...') 'Algum deles pode pedir para você entrar de novo.' $false $junto
+                    $nomesResto = @($resto | ForEach-Object Nome)
+                    $junto = [pscustomobject]@{ Nomes = $nomesResto; Id = "$prog|outros"; Programa = $prog; Processos = $procs; Nome = "Outros $($resto.Count) sites menores"; Limpar = @(); Apagar = @($resto | ForEach-Object { $_.Apagar }); Marcado = $false; Aviso = $null; Site = $true; Tam = $rt }
+                    $script:ChecksProg += New-Linha $sp "Outros $($resto.Count) sites menores   ·   $(Fmt $rt)" ("Inclui: " + ($nomesResto -join ', ')) 'Rascunhos e dados offline desses sites são perdidos para sempre, e algum pode pedir para você entrar de novo.' $false $junto
                 }
             }
             [void]$UI.ProgLista.Children.Add($exp)
@@ -489,17 +516,19 @@ function Invoke-LimpezaProgramas {
     $tot = ($sel | Measure-Object Tam -Sum).Sum
     $sites = @($sel | Where-Object Site)
     $txt = "Apagar $($sel.Count) item(ns), cerca de $(Fmt $tot)?"
-    if ($sites) { $txt += "`n`nAtenção: você marcou dados de sites. Pode ser que precise entrar de novo em:`n" + (($sites | Select-Object -First 10 | ForEach-Object { "  $($_.Programa): $($_.Nome)" }) -join "`n") }
+    if ($sites) { $txt += "`n`nAtenção: você marcou dados de sites. Rascunhos e dados offline são perdidos PARA SEMPRE, e pode ser preciso entrar de novo em:`n" + (($sites | ForEach-Object { "  $($_.Programa): $($_.Nome)$(if ($_.Nomes) { " ($($_.Nomes -join ', '))" })" }) -join "`n") }
     $txt += "`n`nSenhas, cookies, histórico e favoritos não são apagados."
     $progAbertos = @($sel | Where-Object { Test-ProgramaAberto $_.Processos } | ForEach-Object Programa | Select-Object -Unique)
-    if ($progAbertos) { $txt += "`n`nEstes programas estão abertos e serão FECHADOS antes da limpeza (navegadores reabrem as abas depois):`n  " + ($progAbertos -join ', ') }
+    if ($progAbertos) { $txt += "`n`nEstes programas estão abertos e serão fechados antes da limpeza (navegadores reabrem as abas depois). Se algum continuar aberto, por exemplo perguntando se quer salvar, ele é pulado:`n  " + ($progAbertos -join ', ') }
     if ((Perguntar $txt 'YesNo' 'Warning') -ne 'Yes') { return }
     $UI.BtnProgLimpar.IsEnabled = $false
     Start-Tarefa 'Limpando navegadores e programas' {
         $itens = $args[0]
         $procs = @($itens | ForEach-Object { $_.Processos } | Where-Object { $_ } | Select-Object -Unique)
-        if (Test-ProgramaAberto $procs) { Close-Programa $procs }
-        foreach ($it in $itens) { [pscustomobject]@{ Nome = "$($it.Programa): $($it.Nome)"; Liberado = (Invoke-ItemProg $it) } }
+        $abertos = @(); if (Test-ProgramaAberto $procs) { $abertos = @(Close-Programa $procs) }
+        foreach ($it in $itens) {
+            if (@($it.Processos | Where-Object { $_ -and $abertos -contains $_ })) { [pscustomobject]@{ Nome = "PULADO (programa ainda aberto) $($it.Programa): $($it.Nome)"; Liberado = 0 }; continue }
+            [pscustomobject]@{ Nome = "$($it.Programa): $($it.Nome)"; Liberado = (Invoke-ItemProg $it) } }
     } -Argumentos @(, $sel) -Fim {
         param($o)
         $t = 0L; foreach ($r in $o) { Log "Limpo: $($r.Nome) - $(Fmt $r.Liberado)"; $t += $r.Liberado }
@@ -592,7 +621,10 @@ $UI.BtnDesfazer.Add_Click({
     if (-not $i -or $i.Tag.Revertido) { Log 'Selecione uma sessão de mudanças (que ainda não foi desfeita).'; return }
     if ((Perguntar "Desfazer '$($i.Tag.Rotulo)' de $($i.Tag.Data)?`n`nTudo que foi mudado nela volta como era antes.") -ne 'Yes') { return }
     foreach ($l in (Undo-Sessao $i.Tag.Dir)) { Log $l }
-    Log 'Pronto. Reinicie o PC para tudo voltar 100%.'
+    if (Test-Path -LiteralPath (Join-Path $i.Tag.Dir 'mudancas.json')) {
+        Log 'ATENÇÃO: nem tudo foi desfeito. O backup continua na lista para tentar de novo.'
+        Perguntar 'Nem tudo foi desfeito. Veja no registro, embaixo, o que falhou. O backup continua na lista para tentar de novo.' 'OK' 'Warning' | Out-Null
+    } else { Log 'Desfeito e conferido. Reinicie o PC para valer por completo.' }
     Update-Sessoes; $script:Carregado = @{ 0 = $true; 8 = $true }
 })
 
@@ -711,7 +743,10 @@ $UI.BtnTercAplicar.Add_Click({
     foreach ($c in $mud) { try { Set-Servico $c.Tag.Dados.Nome $(if ($c.IsChecked) { 'Automatic' } else { 'Manual' }); Log "Serviço $($c.Tag.Dados.Exibicao): $(if ($c.IsChecked) { 'Automático' } else { 'Manual' })" } catch { Log "ERRO: $_" } }
     Stop-Jornal; Build-Terceiros; Update-Sessoes
 })
-$UI.BtnReiniciarExplorer.Add_Click({ Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force; Log 'Explorer reiniciado.' })
+$UI.BtnReiniciarExplorer.Add_Click({
+    if ((Perguntar "Reiniciar o Explorer fecha as janelas de pastas e interrompe cópias de arquivos em andamento. Continuar?" 'YesNo' 'Warning') -ne 'Yes') { return }
+    Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force; Log 'Explorer reiniciado.'
+})
 $UI.BtnAppsRemover.Add_Click({
     $sel = @($script:ChecksApps | Where-Object { $_.IsChecked })
     if (-not $sel) { Log 'Marque os apps que quer remover.'; return }

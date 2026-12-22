@@ -114,50 +114,90 @@ function Get-SessoesBackup {
     }
 }
 
+# Le o valor direto do registro; erro de leitura vira excecao (nunca "nao existe")
+function Read-RegBruto($Caminho, $Nome) {
+    if (-not (Test-Path -LiteralPath $Caminho)) { return @{ Existe = $false } }
+    $k = Get-Item -LiteralPath $Caminho -ErrorAction Stop
+    if ($k.GetValueNames() -notcontains $Nome) { return @{ Existe = $false } }
+    @{ Existe = $true; Valor = $k.GetValue($Nome, $null, 'DoNotExpandEnvironmentNames') }
+}
+
+# Desfaz um item e confere o resultado. Lanca erro se nao der para confirmar que voltou.
+function Restore-Item($m) {
+    switch ($m.Tipo) {
+        'Registro' {
+            if (-not $m.Existia) {
+                if ((Read-RegBruto $m.Caminho $m.Nome).Existe) { Remove-ItemProperty -LiteralPath $m.Caminho -Name $m.Nome -ErrorAction Stop }
+                if ((Read-RegBruto $m.Caminho $m.Nome).Existe) { throw 'o valor continua no registro' }
+            } else {
+                if (-not (Test-Path -LiteralPath $m.Caminho)) { New-Item -Path $m.Caminho -Force -ErrorAction Stop | Out-Null }
+                if ($m.TipoAntigo -eq 'Binary64') { $v = [Convert]::FromBase64String($m.Antigo); $tipo = 'Binary' }
+                elseif ($m.TipoAntigo -eq 'MultiString') { $v = [string[]]@($m.Antigo); $tipo = 'MultiString' }
+                else { $v = $m.Antigo; $tipo = $m.TipoAntigo }
+                New-ItemProperty -LiteralPath $m.Caminho -Name $m.Nome -Value $v -PropertyType $tipo -Force -ErrorAction Stop | Out-Null
+                $agora = Read-RegBruto $m.Caminho $m.Nome
+                if (-not $agora.Existe -or -not (Test-Igual $agora.Valor $v)) { throw 'o registro não ficou com o valor antigo' }
+            }
+            "Registro restaurado: $($m.Caminho)\$($m.Nome)"
+        }
+        'Servico' {
+            $modo = @{ 2 = 'auto'; 3 = 'demand'; 4 = 'disabled' }[[int]$m.Antigo]
+            if (-not $modo) { throw "tipo de início antigo ($($m.Antigo)) não suportado" }
+            $chave = "HKLM:\SYSTEM\CurrentControlSet\Services\$($m.Nome)"
+            $r = & sc.exe config $m.Nome start= $modo
+            if ($LASTEXITCODE -ne 0) { throw "sc config falhou: $r" }
+            if ($null -ne $m.Atraso) { New-ItemProperty -LiteralPath $chave -Name DelayedAutostart -Value $m.Atraso -PropertyType DWord -Force -ErrorAction Stop | Out-Null }
+            $agora = Read-RegBruto $chave 'Start'
+            if (-not $agora.Existe -or [int]$agora.Valor -ne [int]$m.Antigo) { throw 'o serviço não voltou ao tipo de início antigo' }
+            if ($modo -eq 'auto') { Start-Service $m.Nome -ErrorAction SilentlyContinue }
+            "Serviço $($m.Nome) voltou para '$modo'"
+        }
+        'Energia' {
+            powercfg /setactive $m.Antigo | Out-Null
+            if ($LASTEXITCODE -ne 0 -or (Get-PlanoAtivo) -ne $m.Antigo) { throw 'o plano de energia antigo não foi ativado' }
+            'Plano de energia restaurado'
+        }
+        'NVIDIA' {
+            if ($m.Padrao) { [NvDrs]::Reset([uint32]$m.Id) } else { [NvDrs]::Set([uint32]$m.Id, [uint32]$m.Antigo) }
+            $pad = $false; $v = [NvDrs]::Get([uint32]$m.Id, [ref]$pad)
+            if (($m.Padrao -and -not $pad) -or (-not $m.Padrao -and $v -ne [uint32]$m.Antigo)) { throw 'o driver não voltou ao valor antigo' }
+            "NVIDIA: ajuste 0x{0:X8} restaurado" -f [uint32]$m.Id
+        }
+        'Comando' {
+            $o = cmd.exe /c $m.Desfazer 2>&1
+            if ($LASTEXITCODE -ne 0) { throw "o comando para desfazer falhou: $o" }
+            "Desfeito: $($m.Descricao)"
+        }
+        'App' {
+            if (-not (Get-AppxPackage -Name $m.Pacote -ErrorAction Stop)) { throw "o app removido '$($m.Nome)' não volta sozinho: reinstale pela Microsoft Store (se ainda existir lá) e clique em desfazer de novo" }
+            "App '$($m.Nome)' está instalado novamente"
+        }
+        'FirefoxPref' {
+            if (Get-Process firefox -ErrorAction SilentlyContinue) { throw 'feche o Firefox e tente desfazer de novo' }
+            $uj = Join-Path $m.Perfil 'user.js'
+            if ($m.UserJsExistia) {
+                [IO.File]::WriteAllBytes($uj, [Convert]::FromBase64String($m.UserJs))
+            } elseif (Test-Path -LiteralPath $uj) { Remove-Item -LiteralPath $uj -Force -ErrorAction Stop }
+            Remove-PrefsFirefox $m.Perfil @($m.Nomes)
+            if ($m.UserJsExistia) { if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($uj)) -ne $m.UserJs) { throw 'o user.js não voltou ao que era' } }
+            elseif (Test-Path -LiteralPath $uj) { throw 'o user.js não foi removido' }
+            "Firefox: preferências restauradas em $(Split-Path $m.Perfil -Leaf)"
+        }
+        default { throw "tipo de mudança desconhecido: $($m.Tipo)" }
+    }
+}
+
 function Undo-Sessao($Dir) {
     $log = New-Object System.Collections.Generic.List[string]
     $j = Get-Content -Raw (Join-Path $Dir 'mudancas.json') | ConvertFrom-Json
     $itens = @($j.Itens | ForEach-Object { $_ }); [array]::Reverse($itens)
     $falhas = 0
     foreach ($m in $itens) {
-        try {
-            switch ($m.Tipo) {
-                'Registro' {
-                    if (-not $m.Existia) { Remove-ItemProperty -LiteralPath $m.Caminho -Name $m.Nome -ErrorAction SilentlyContinue }
-                    else {
-                        if (-not (Test-Path -LiteralPath $m.Caminho)) { New-Item -Path $m.Caminho -Force | Out-Null }
-                        if ($m.TipoAntigo -eq 'Binary64') { New-ItemProperty -LiteralPath $m.Caminho -Name $m.Nome -Value ([Convert]::FromBase64String($m.Antigo)) -PropertyType Binary -Force | Out-Null }
-                        elseif ($m.TipoAntigo -eq 'MultiString') { New-ItemProperty -LiteralPath $m.Caminho -Name $m.Nome -Value ([string[]]@($m.Antigo)) -PropertyType MultiString -Force | Out-Null }
-                        else { New-ItemProperty -LiteralPath $m.Caminho -Name $m.Nome -Value $m.Antigo -PropertyType $m.TipoAntigo -Force | Out-Null }
-                    }
-                    $log.Add("Registro restaurado: $($m.Caminho)\$($m.Nome)")
-                }
-                'Servico' {
-                    $modo = @{ 2 = 'auto'; 3 = 'demand'; 4 = 'disabled' }[[int]$m.Antigo]
-                    if ($modo) { & sc.exe config $m.Nome start= $modo | Out-Null }
-                    if ($null -ne $m.Atraso) { New-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$($m.Nome)" -Name DelayedAutostart -Value $m.Atraso -PropertyType DWord -Force | Out-Null }
-                    if ($modo -eq 'auto') { Start-Service $m.Nome -ErrorAction SilentlyContinue }
-                    $log.Add("Serviço $($m.Nome) voltou para '$modo'")
-                }
-                'Energia' { powercfg /setactive $m.Antigo | Out-Null; $log.Add("Plano de energia restaurado") }
-                'NVIDIA' {
-                    if ($m.Padrao) { [NvDrs]::Reset([uint32]$m.Id) } else { [NvDrs]::Set([uint32]$m.Id, [uint32]$m.Antigo) }
-                    $log.Add(("NVIDIA: ajuste 0x{0:X8} restaurado" -f [uint32]$m.Id))
-                }
-                'Comando' { cmd.exe /c $m.Desfazer | Out-Null; $log.Add("Desfeito: $($m.Descricao)") }
-                'App' { $log.Add("App removido '$($m.Nome)': reinstale pela Microsoft Store se quiser de volta") }
-                'FirefoxPref' {
-                    if (Get-Process firefox -ErrorAction SilentlyContinue) { throw 'feche o Firefox e tente desfazer de novo' }
-                    $uj = Join-Path $m.Perfil 'user.js'
-                    if ($m.UserJsExistia) { [IO.File]::WriteAllBytes($uj, [Convert]::FromBase64String($m.UserJs)) } else { Remove-Item -LiteralPath $uj -Force -ErrorAction SilentlyContinue }
-                    Remove-PrefsFirefox $m.Perfil @($m.Nomes)
-                    $log.Add("Firefox: preferências restauradas em $(Split-Path $m.Perfil -Leaf)")
-                }
-            }
-        } catch { $falhas++; $log.Add("FALHOU: $($m.Tipo) $($m.Nome) - $_") }
+        try { $log.Add([string](Restore-Item $m)) }
+        catch { $falhas++; $log.Add("FALHOU: $($m.Tipo) $($m.Nome) - $_") }
     }
-    if ($falhas -eq 0) { Rename-Item (Join-Path $Dir 'mudancas.json') ("mudancas.revertido_{0}.json" -f (Get-Date -Format 'yyyyMMdd-HHmmss')) }
-    else { $log.Add("$falhas item(ns) falharam; o backup foi mantido para tentar de novo.") }
+    if ($falhas -eq 0) { Rename-Item (Join-Path $Dir 'mudancas.json') ("mudancas.revertido_{0}.json" -f (Get-Date -Format 'yyyyMMdd-HHmmss')) -ErrorAction Stop }
+    else { $log.Add("$falhas item(ns) não voltaram; o backup foi mantido para tentar de novo.") }
     $log
 }
 
@@ -357,7 +397,7 @@ function Get-ItensLimpeza {
     @(
         @{ Id = 'tempu'; Nome = 'Temporários do usuário (%TEMP%)'; Pastas = @($env:TEMP); Marcado = $true }
         @{ Id = 'tempw'; Nome = 'Temporários do Windows (C:\Windows\Temp)'; Pastas = @("$env:SystemRoot\Temp"); Marcado = $true }
-        @{ Id = 'lixeira'; Nome = 'Lixeira'; Lixeira = $true; Marcado = $true }
+        @{ Id = 'lixeira'; Nome = 'Lixeira'; Lixeira = $true; Marcado = $false; Aviso = 'Esvazia a Lixeira de todos os discos, inclusive o que você moveu pelo analisador.' }
         @{ Id = 'wu'; Nome = 'Downloads antigos do Windows Update'; Pastas = @("$env:SystemRoot\SoftwareDistribution\Download"); Servicos = @('wuauserv', 'bits'); Marcado = $true }
         @{ Id = 'do'; Nome = 'Cache de Otimização de Entrega'; Pastas = @("$env:SystemRoot\ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Cache"); Marcado = $true }
         @{ Id = 'wer'; Nome = 'Relatórios de erro e despejos de memória'; Pastas = @("$env:ProgramData\Microsoft\Windows\WER", "$env:SystemRoot\Minidump", "$la\CrashDumps"); Arquivos = @("$env:SystemRoot\MEMORY.DMP"); Marcado = $true }
@@ -383,17 +423,143 @@ function Invoke-ItemLimpeza($it) {
     $t
 }
 
-# Caminhos que nunca devem ser apagados pelo explorador de espaco
+# ============================================================ Exclusao pelo explorador de espaco
+# Pastas-base das distribuicoes do WSL (inclui as WSL1, que nao usam disco virtual)
+function Get-BasesWsl {
+    Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss' -ErrorAction SilentlyContinue | ForEach-Object {
+        "$((Get-ItemProperty $_.PSPath).BasePath)" -replace '^\\\\\?\\', ''
+    }
+}
+# Pastas pessoais segundo o Windows e o OneDrive
+function Get-PastasConhecidas {
+    [Protecao]::PastasPessoaisDoWindows()
+    $env:OneDrive; $env:OneDriveConsumer; $env:OneDriveCommercial
+    Get-ChildItem 'HKCU:\Software\Microsoft\OneDrive\Accounts' -ErrorAction SilentlyContinue | ForEach-Object { (Get-ItemProperty $_.PSPath).UserFolder }
+}
+# O caminho e, se for diferente, o caminho verdadeiro dele
+function Get-ComCaminhoReal($Lista) {
+    foreach ($p in $Lista) {
+        if (-not $p) { continue }
+        $p.TrimEnd('\')
+        $real = [Protecao]::CaminhoReal($p); if ($real -and $real.TrimEnd('\') -ne $p.TrimEnd('\')) { $real.TrimEnd('\') }
+    }
+}
+# Imagens, Videos, Musicas, Documentos, Area de Trabalho, Downloads e OneDrive: os atuais e os padroes do perfil
+function Get-PastasPessoais {
+    $lista = @(Get-PastasConhecidas)
+    if ($env:USERPROFILE) { $lista += 'Pictures', 'Videos', 'Music', 'Documents', 'Desktop', 'Downloads', 'OneDrive' | ForEach-Object { "$env:USERPROFILE\$_" } }
+    Get-ComCaminhoReal $lista | Select-Object -Unique
+}
+function Get-BaseDePerfis { [Protecao]::PastaDePerfis() }
+function Get-PerfisRegistrados {   # inclui perfis guardados fora da pasta de perfis
+    Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList' -ErrorAction SilentlyContinue | ForEach-Object { (Get-ItemProperty $_.PSPath).ProfileImagePath }
+}
+# A pasta de perfis, cada pasta logo abaixo dela (outras contas, Public, Default) e as pastas pessoais dentro
+function Get-PastasDePerfis {
+    $base = Get-BaseDePerfis
+    $perfis = @(Get-PerfisRegistrados)
+    if ($base) { $perfis += @(Get-ChildItem -LiteralPath $base -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object FullName) }
+    $lista = @($base)
+    foreach ($p in ($perfis | Where-Object { $_ } | Select-Object -Unique)) {
+        $lista += $p
+        $lista += 'Desktop', 'Documents', 'Downloads', 'Pictures', 'Videos', 'Music', 'OneDrive', 'AppData', 'AppData\Local', 'AppData\Roaming' | ForEach-Object { "$($p.TrimEnd('\'))\$_" }
+        $lista += @(Get-ChildItem -LiteralPath $p -Directory -Filter 'OneDrive*' -Force -ErrorAction SilentlyContinue | ForEach-Object FullName)
+    }
+    Get-ComCaminhoReal $lista | Select-Object -Unique
+}
+# Pastas que nunca podem ser apagadas, nem levadas junto dentro de outra
+function Get-RaizesProtegidas {
+    $r = @($env:SystemRoot, "$env:SystemDrive\Program Files", "$env:SystemDrive\Program Files (x86)", $env:ProgramData, "$env:SystemDrive\Users",
+           $env:USERPROFILE, "$env:SystemDrive\Recovery", "$env:SystemDrive\Boot", $env:APPDATA, $env:LOCALAPPDATA, "$env:USERPROFILE\AppData",
+           "$env:LOCALAPPDATA\Docker", "$env:LOCALAPPDATA\Packages", "$env:LOCALAPPDATA\wsl", "$env:LOCALAPPDATA\Google", "$env:LOCALAPPDATA\Mozilla",
+           "$env:LOCALAPPDATA\Microsoft", "$env:APPDATA\Mozilla", "$env:APPDATA\Microsoft") + @(Get-BasesWsl)
+    Get-ComCaminhoReal $r
+    Get-PastasPessoais
+    Get-PastasDePerfis
+}
 function Test-CaminhoProtegido($p) {
     $p = $p.TrimEnd('\')
     if ($p -match '^[A-Za-z]:$') { return $true }
-    $prot = @($env:SystemRoot, "$env:SystemDrive\Program Files", "$env:SystemDrive\Program Files (x86)", $env:ProgramData, "$env:SystemDrive\Users",
-              $env:USERPROFILE, "$env:SystemDrive\Recovery", "$env:SystemDrive\Boot", $env:APPDATA, $env:LOCALAPPDATA, "$env:USERPROFILE\AppData",
-              [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('MyDocuments'), "$env:USERPROFILE\Downloads")
-    if ($prot | Where-Object { $_ -and $_.TrimEnd('\') -ieq $p }) { return $true }
+    if (@(Get-RaizesProtegidas) -contains $p) { return $true }
     if ($p -like "$env:SystemRoot\*") { return $true }
     if ($p -match '\\(System Volume Information|\$Recycle\.Bin|pagefile\.sys|hiberfil\.sys|swapfile\.sys|DumpStack\.log)') { return $true }
     return $false
+}
+
+# Devolve o motivo para NAO apagar o item, ou $null se pode. Olha o caminho verdadeiro e tudo que ha dentro.
+function Get-MotivoBloqueio([string]$Caminho) {
+    try {
+        # conferido no texto original, antes do GetFullPath, que cortaria o ponto e o espaco
+        if (@($Caminho -split '[\\/]' | Where-Object { $_ -match '[. ]$' -and $_ -notin '.', '..' })) { return 'Nome terminado em ponto ou espaço: o Windows confundiria com outro item. Apague pelo Explorador' }
+        $rede = 'Caminho de rede: o app só apaga em discos deste PC'
+        if (($Caminho -replace '^\\\\\?\\(?=[A-Za-z]:)', '') -match '^[\\/]{2}') { return $rede }
+        $full = [IO.Path]::GetFullPath($Caminho).TrimEnd('\')
+        if ($full -match '^[A-Za-z]:$') { return 'Disco inteiro' }
+        $attr = [IO.File]::GetAttributes($full)
+        $ehPasta = [bool]($attr -band [IO.FileAttributes]::Directory)
+        $atalho = [bool]($attr -band [IO.FileAttributes]::ReparsePoint)
+        $pai = [Protecao]::CaminhoReal([IO.Path]::GetDirectoryName($full))
+        if (-not $pai) { return 'Não consegui conferir onde este item fica de verdade' }
+        if ($pai.StartsWith('\\')) { return $rede }   # unidade mapeada ou atalho que leva para a rede
+        $locais = @($full, ($pai.TrimEnd('\') + '\' + [IO.Path]::GetFileName($full)))
+        $real = $null
+        if (-not $atalho) {
+            $real = [Protecao]::CaminhoReal($full)
+            if (-not $real) { return 'Não consegui conferir onde este item fica de verdade' }
+            if ($real.StartsWith('\\')) { return $rede }
+            $real = $real.TrimEnd('\'); $locais += $real
+        }
+        $pessoais = @(Get-PastasPessoais)
+        $deUsuarios = @(Get-PastasDePerfis)
+        foreach ($l in ($locais | Select-Object -Unique)) {
+            if ($pessoais -contains $l) { return "Esta é a sua pasta pessoal inteira ($l). Apagar levaria tudo o que há nela; entre na pasta e escolha o que apagar" }
+            if ($ehPasta -and -not $atalho) {
+                $p = $pessoais | Where-Object { $_.StartsWith("$l\", [StringComparison]::OrdinalIgnoreCase) } | Select-Object -First 1
+                if ($p) { return "Dentro desta pasta está a sua pasta pessoal $p. Apagar levaria tudo junto; escolha itens específicos" }
+            }
+            if ($deUsuarios -contains $l) { return "Esta pasta é de um usuário deste PC, ou compartilhada entre eles ($l). O app não apaga ela inteira" }
+            if (Test-CaminhoProtegido $l) { return 'Pasta ou arquivo do sistema, de programas ou de dados importantes' }
+            $cl = Get-Classificacao $l $ehPasta
+            if ($cl.Nivel -eq 'Não') { return $cl.Oque }
+        }
+        if ($atalho -or -not $ehPasta) { return $null }   # atalho: so o atalho e removido
+
+        $dentro = Get-RaizesProtegidas | Where-Object { $_.StartsWith("$real\", [StringComparison]::OrdinalIgnoreCase) } | Select-Object -First 1
+        if ($dentro) { return "Contém uma pasta protegida: $dentro" }
+        $tmp = if ($env:TEMP) { [Protecao]::CaminhoReal($env:TEMP) }
+        $temporario = [bool]($tmp -and "$real\".StartsWith($tmp.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase))
+        $achado = [Protecao]::Procurar($real, $temporario)
+        if ($achado) {
+            $oque = @{ disco = 'um disco virtual (Docker, WSL ou máquina virtual)'; git = 'o histórico Git de um projeto'; jogo = 'um jogo instalado por launcher'
+                       senha = 'um perfil de navegador com senhas'; acesso = 'uma pasta que não consegui verificar'; nome = 'um nome terminado em ponto ou espaço (apague pelo Explorador)' }[$achado[0]]
+            return "Contém $($oque): $($achado[1])"
+        }
+        return $null
+    } catch { return "Não consegui verificar: $($_.Exception.Message)" }
+}
+
+# Unico ponto que apaga itens escolhidos pelo usuario. A protecao e conferida de novo aqui, na hora de apagar.
+function Invoke-ExcluirItem([string]$Caminho, [bool]$Permanente) {
+    $motivo = Get-MotivoBloqueio $Caminho
+    if ($motivo) { return [pscustomobject]@{ Ok = $false; Erro = "Bloqueado: $motivo" } }
+    try {
+        $attr = [IO.File]::GetAttributes($Caminho)
+        $ehPasta = [bool]($attr -band [IO.FileAttributes]::Directory)
+        if (-not $Permanente) {
+            # AllDialogs: o Windows avisa antes se for apagar de vez (item grande demais ou disco sem Lixeira)
+            if ($ehPasta) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($Caminho, 'AllDialogs', 'SendToRecycleBin') }
+            else { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($Caminho, 'AllDialogs', 'SendToRecycleBin') }
+        } elseif ($ehPasta) {
+            if (-not ($attr -band [IO.FileAttributes]::ReparsePoint)) { [void][Disco]::LimparConteudo($Caminho) }
+            [IO.File]::SetAttributes($Caminho, ([IO.File]::GetAttributes($Caminho) -band (-bnot [IO.FileAttributes]::ReadOnly)))
+            [IO.Directory]::Delete($Caminho, $false)   # nunca recursivo: se sobrou algo, a pasta fica
+        } else {
+            [IO.File]::SetAttributes($Caminho, [IO.FileAttributes]::Normal)
+            [IO.File]::Delete($Caminho)
+        }
+        if ([Protecao]::Existe([IO.Path]::GetFullPath($Caminho))) { return [pscustomobject]@{ Ok = $false; Erro = 'O item continua no lugar' } }
+        [pscustomobject]@{ Ok = $true; Erro = '' }
+    } catch { [pscustomobject]@{ Ok = $false; Erro = "$_" } }
 }
 
 # ============================================================ Seguranca

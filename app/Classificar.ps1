@@ -28,7 +28,26 @@ function Find-RaizJogo($caminho, [bool]$EhPasta) {
 
 function New-Class($Nivel, $Oque, $Dica) { [pscustomobject]@{ Nivel = $Nivel; Oque = $Oque; Dica = $Dica } }
 
+# "Pode apagar" (Sim) só vale onde ficam dados de programas e do Windows. Fora daí pode ser arquivo seu,
+# mesmo que se chame temp, cache, .log ou .old.
+function Test-ZonaDeProgramas([string]$c) {
+    $pessoais = '(?i)\\(Desktop|Área de Trabalho|Downloads|Documents|Documentos|Pictures|Imagens|Videos|Vídeos|Music|Músicas|OneDrive[^\\]*)(\\|$)'
+    foreach ($z in $env:SystemRoot, $env:ProgramData, $env:TEMP, "$env:SystemDrive\Program Files", "$env:SystemDrive\Program Files (x86)") {
+        if ($z -and ($c + '\').StartsWith($z.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
+    if ($c -match '(?i)^[A-Za-z]:\\Users\\[^\\]+\\AppData\\') { return $true }
+    if ($c -match $pessoais) { return $false }
+    return $c -match '(?i)\\(node_modules|steamapps\\(shadercache|downloading|temp))(\\|$)'
+}
 function Get-Classificacao([string]$Caminho, [bool]$EhPasta) {
+    $r = Get-ClassificacaoBase $Caminho $EhPasta
+    if ($r.Nivel -eq 'Sim' -and -not (Test-ZonaDeProgramas $Caminho.TrimEnd('\'))) {
+        return New-Class 'Cuidado' "Pode ser arquivo seu (parece: $($r.Oque))" 'O nome lembra temporário ou cache, mas está fora das pastas de programas. Confira antes e prefira "Mover para a Lixeira".'
+    }
+    $r
+}
+
+function Get-ClassificacaoBase([string]$Caminho, [bool]$EhPasta) {
     $c = $Caminho.TrimEnd('\')
     $nome = [IO.Path]::GetFileName($c)
     $ext = if ($EhPasta) { '' } else { [IO.Path]::GetExtension($c).ToLower() }
@@ -55,11 +74,11 @@ function Get-Classificacao([string]$Caminho, [bool]$EhPasta) {
     }
 
     # ---------- Discos virtuais
-    if ($ext -in '.vmdk', '.vdi') {
+    if ($ext -in '.vmdk', '.vdi', '.qcow2', '.qcow', '.qed', '.hdd') {
         if ($c -match '(?i)memu|microvirt') { return New-Class 'Não' 'Disco do emulador Android MEmu (apps e jogos instalados nele)' 'Para liberar, apague a instância que você não usa pelo "MEmu Multi-Instância" ou desinstale o MEmu.' }
         return New-Class 'Não' 'Disco de máquina virtual' 'Apagar perde tudo que está dentro dela. Remova pelo próprio programa de máquina virtual.'
     }
-    if ($ext -in '.vhdx', '.vhd') {
+    if ($ext -in '.vhdx', '.vhd', '.avhdx', '.avhd') {
         if ($c -match '(?i)docker') { return New-Class 'Não' 'Disco virtual do Docker (todas as imagens, containers e volumes, incluindo bancos de dados)' 'Apagar isso perde tudo do Docker. Para liberar espaço sem perder nada, use "Compactar discos virtuais" no card Docker e Linux, mais acima.' }
         if ($nome -ieq 'ext4.vhdx') { return New-Class 'Não' 'Disco do Linux (WSL), com todos os arquivos da distribuição' 'Para liberar espaço sem perder nada, use "Compactar discos virtuais" no card Docker e Linux, mais acima.' }
         return New-Class 'Não' 'Disco virtual (máquina virtual)' 'Apagar perde tudo que está dentro dele.'
@@ -119,6 +138,7 @@ function Get-Classificacao([string]$Caminho, [bool]$EhPasta) {
 
     # ---------- Pastas do usuario
     if ($c -ieq $up) { return New-Class 'Não' 'Sua pasta de usuário' 'Entre nela para escolher o que apagar.' }
+    if ($c -match '(?i)\\AppData\\(Local\\(Docker|Packages|wsl|Google|Mozilla|Microsoft)|Roaming\\(Mozilla|Microsoft))$') { return New-Class 'Não' 'Pasta com dados importantes (Docker, WSL, apps ou navegadores)' 'Entre na pasta e escolha itens específicos.' }
     if ($c -match '(?i)\\AppData$') { return New-Class 'Não' 'Dados de todos os seus programas (AppData)' 'Entre na pasta para ver o que é cada coisa.' }
     if ($c -match '(?i)\\AppData\\(Local|Roaming|LocalLow)$') { return New-Class 'Não' "Dados dos programas ($($matches[1]))" 'Entre na pasta para ver o que é cada coisa.' }
     if ($c -match '(?i)\\AppData\\Local\\Packages\\([^\\]+)') { return New-Class 'Cuidado' "Dados do app da Loja: $($matches[1] -replace '_[a-z0-9]{13}$', '')" 'Apagar zera o app (login e configurações). Prefira desinstalar o app.' }

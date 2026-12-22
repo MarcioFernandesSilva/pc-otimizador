@@ -17,7 +17,7 @@ try {
     # Se o app estiver aberto, os arquivos ficam em uso
     $aberto = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*PC-Otimizador*Otimizador.ps1*' }
     if ($aberto -and -not $Silencioso) {
-        $r = [Windows.MessageBox]::Show('O PC Otimizador está aberto. Fechar para atualizar?', 'PC Otimizador', 'YesNo', 'Question')
+        $r = [Windows.MessageBox]::Show('O PC Otimizador está aberto. Fechar para atualizar?', 'PC Otimizador', 'YesNo', 'Question', 'No')
         if ($r -ne 'Yes') { exit 1 }
         $aberto | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
         Start-Sleep 1

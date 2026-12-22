@@ -144,7 +144,7 @@
       <DockPanel>
         <StackPanel DockPanel.Dock="Top" Margin="22,22,10,18">
           <TextBlock Text="PC Otimizador" FontSize="20" FontWeight="Bold"/>
-          <TextBlock Text="sem overclock, tudo reversível" Foreground="{StaticResource Texto2}" FontSize="12"/>
+          <TextBlock Text="sem overclock, ajustes com backup" Foreground="{StaticResource Texto2}" FontSize="12"/>
         </StackPanel>
         <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Margin="22,10,12,18" Foreground="{StaticResource Texto2}" TextWrapping="Wrap" FontSize="12" Text="Pronto."/>
         <ListBox x:Name="Nav" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource NavItem}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">

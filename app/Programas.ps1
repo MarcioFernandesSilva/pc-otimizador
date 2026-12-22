@@ -128,7 +128,7 @@ function Invoke-ItemProg($it) {
     foreach ($p in $it.Apagar) {
         if (-not $p -or -not (Test-Path -LiteralPath $p)) { continue }
         $t += [Disco]::LimparConteudo($p)
-        try { [IO.Directory]::Delete($p, $true) } catch {}
+        try { [IO.Directory]::Delete($p, $false) } catch {}   # nunca recursivo
     }
     $t
 }
@@ -136,10 +136,23 @@ function Test-ProgramaAberto($Processos) { [bool](@($Processos) | Where-Object {
 function Close-Programa($Processos) {
     $ps = @(@($Processos) | Where-Object { $_ } | ForEach-Object { Get-Process -Name $_ -ErrorAction SilentlyContinue })
     foreach ($p in $ps) { if ($p.MainWindowHandle -ne 0) { [void]$p.CloseMainWindow() } }   # fecha "educadamente": as abas voltam ao reabrir
-    $limite = (Get-Date).AddSeconds(10)
+    $limite = (Get-Date).AddSeconds($script:EsperaFechar)
     while ((Get-Date) -lt $limite -and (Test-ProgramaAberto $Processos)) { Start-Sleep -Milliseconds 400 }
-    @($Processos) | Where-Object { $_ } | ForEach-Object { Get-Process -Name $_ -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
+    # Devolve o que continuou aberto. Quem ainda tem janela (ex.: perguntando "salvar?") não é fechado à força.
+    $comJanela = @(@($Processos) | Where-Object { $_ } | Where-Object { @(Get-Process -Name $_ -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }) })
+    # Processos do mesmo programa vao juntos: com a janela da Steam aberta, o auxiliar dela tambem nao e encerrado
+    foreach ($f in $script:Familias) { if (@($f | Where-Object { $comJanela -contains $_ })) { $comJanela += $f } }
+    foreach ($n in @($Processos) | Where-Object { $_ } | Select-Object -Unique) {
+        $vivos = @(Get-Process -Name $n -ErrorAction SilentlyContinue)
+        if (-not $vivos) { continue }
+        if ($comJanela -contains $n) { $n; continue }
+        $vivos | Stop-Process -Force -ErrorAction SilentlyContinue   # só sobrou processo de fundo
+        Start-Sleep -Milliseconds 300
+        if (Get-Process -Name $n -ErrorAction SilentlyContinue) { $n }
+    }
 }
+$script:EsperaFechar = 10
+$script:Familias = @(@('steam', 'steamwebhelper'), @('EpicGamesLauncher', 'EpicWebHelper'))
 
 # ---------- Preferencias do Firefox (user.js), com backup
 function Format-PrefFirefox($v) { if ($v -is [bool]) { if ($v) { 'true' } else { 'false' } } elseif ($v -is [string]) { "`"$v`"" } else { "$v" } }

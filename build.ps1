@@ -1,6 +1,6 @@
 ﻿# Gera dist\PC-Otimizador-Setup.exe usando o IExpress (ja vem no Windows).
-# Uso:  powershell -ExecutionPolicy Bypass -File build.ps1 -Versao 1.0.0
-param([string]$Versao = '1.0.0')
+# Uso:  powershell -ExecutionPolicy Bypass -File build.ps1 -Versao 1.0.1
+param([string]$Versao = '1.0.1')
 $ErrorActionPreference = 'Stop'
 $raiz = $PSScriptRoot
 $stage = Join-Path $env:TEMP 'pcotim-build'
