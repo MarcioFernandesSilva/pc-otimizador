@@ -18,7 +18,6 @@ public static class Win {
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
-    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
     [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint msg, IntPtr w, IntPtr l, uint flags, uint ms, out IntPtr res);
@@ -33,11 +32,12 @@ public static class Win {
             return true; }, IntPtr.Zero);
         return achou;
     }
-    // id do botao padrao (1 OK, 2 Cancelar, 6 Sim, 7 Nao): o que tem o estilo BS_DEFPUSHBUTTON
+    // id do botao padrao (1 OK, 2 Cancelar, 6 Sim, 7 Nao), perguntado ao proprio Windows (DM_GETDEFID)
     public static int Padrao(IntPtr dlg) {
-        int id = 0;
-        EnumChildWindows(dlg, (h, l) => { if (Classe(h) == "Button" && (GetWindowLong(h, -16) & 0xF) == 1) id = GetDlgCtrlID(h); return true; }, IntPtr.Zero);
-        return id;
+        IntPtr r;
+        if (SendMessageTimeout(dlg, 0x400, IntPtr.Zero, IntPtr.Zero, 2, 2000, out r) == IntPtr.Zero) return 0;
+        long v = r.ToInt64();
+        return ((v >> 16) & 0xFFFF) == 0x534B ? (int)(v & 0xFFFF) : 0;   // 0x534B = ha botao padrao
     }
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint msg, IntPtr w, StringBuilder l);
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
@@ -158,11 +158,13 @@ function Aviso {
     $h = Esperar { $d = [Win]::Achar($script:Proc.Id, $true); if ($d -ne [IntPtr]::Zero) { $d } }
     if (-not $h) { return $null }
     Start-Sleep -Milliseconds 300
-    [pscustomobject]@{ H = $h; Padrao = [Win]::Padrao($h); Texto = [Win]::Textos($h) }
+    $padrao = Esperar { [Win]::Padrao($h) } 5   # o aviso pode ainda estar se montando
+    [pscustomobject]@{ H = $h; Padrao = [int]$padrao; Texto = [Win]::Textos($h) }
 }
 function Responder($a, $id) {
     if (-not $a) { throw 'nao apareceu o aviso esperado' }
-    if (-not [Win]::Apertar($a.H, $id)) { throw "o aviso nao tem o botao $id" }
+    # no aviso de um botao so, o "OK" pode ter o id 1 ou 2
+    if (-not ([Win]::Apertar($a.H, $id) -or ($id -in 1, 2 -and [Win]::Apertar($a.H, 3 - $id)))) { throw "o aviso nao tem o botao $id" }
     if (-not (Esperar { [Win]::Achar($script:Proc.Id, $true) -ne $a.H })) { throw 'o aviso nao fechou' }
     Start-Sleep -Milliseconds 300
 }
@@ -173,7 +175,7 @@ function Pergunta($botao, $trecho, $padrao, $resposta, $nome, $foto) {
     if (-not $a) { Assert $false "$nome : o aviso apareceu"; return }
     Assert ($a.Texto -like "*$trecho*") "$nome : texto do aviso"
     if ($a.Texto -notlike "*$trecho*") { Write-Host "    veio: $($a.Texto)" }
-    if ($padrao -eq 1 -and $a.Padrao -eq 2) { $padrao = 2; $resposta = 2 }
+    if ($padrao -eq 1 -and $a.Padrao -eq 2) { $padrao = 2 }
     Assert ($a.Padrao -eq $padrao) "$nome : botao padrao $(@{1='OK';2='Cancelar';6='Sim';7='Nao'}[$padrao]) (veio $($a.Padrao))"
     if ($foto) { [Win]::Foto($a.H, "$Fotos\$foto.png") }
     Responder $a $resposta

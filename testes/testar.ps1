@@ -244,6 +244,34 @@ try {
     [void](Invoke-ItemLimpeza $it)
     Assert (-not (Test-Path $lixo) -and (Test-Path $doc)) 'TEMP normal e limpo'
 
+    # AppData\Local\Temp (ou uma pasta antes dele) trocado por juncao para uma pasta comum
+    foreach ($caso in 'o proprio Temp', 'a pasta Local') {
+        $n = $caso -replace ' ', '-'
+        if ($caso -eq 'o proprio Temp') {
+            $arq = Novo "comum-$n\contrato.docx"; $env:LOCALAPPDATA = Pasta "jl-$n\AppData\Local"
+            [void](Juncao "jl-$n\AppData\Local\Temp" "$T\comum-$n")
+        } else {
+            $arq = Novo "comum-$n\Temp\contrato.docx"; $env:LOCALAPPDATA = Juncao "jl-$n\AppData\Local" "$T\comum-$n"
+        }
+        $env:TEMP = "$env:LOCALAPPDATA\Temp"; $it = Item-Temp
+        Assert (-not $it.Marcado -and $it.Bloqueado -like '*leva para*' -and $it.Aviso -like '*não será limpa*') "juncao em $($caso): recusa e explica"
+        [void](Invoke-ItemLimpeza $it)
+        Assert (Test-Path $arq) "juncao em $($caso): o arquivo fica"
+    }
+    $curtoBase = Pasta 'perfil comprido demais\AppData\Local\Temp'
+    $curto = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($curtoBase).ShortPath
+    if ($curto -match '~') {
+        $env:LOCALAPPDATA = Split-Path $curtoBase; $env:TEMP = $curto
+        Assert ((Item-Temp).Marcado) 'TEMP escrito com nome curto 8.3 continua aceito'
+    } else { $script:Pulado++; Write-Host '  pulado caminhos 8.3 desligados neste disco' }
+    $env:LOCALAPPDATA = "$T\user\AppData\Local"
+    foreach ($p in 'D:\Temp', 'E:\Tmp\sessao', 'D:\Users\Ana\AppData\Local\Temp', 'D:\Users\Ana\AppData\Local\Temp\2') {
+        Assert (Test-DestinoTemp $p @()) "Temp movido aceito: $p"
+    }
+    foreach ($p in 'D:\Temporarios', 'D:\Arquivos\Temp', 'D:\Users\Ana\AppData\Local\Temp\projeto', 'D:\Users\Ana\Documents') {
+        Assert (-not (Test-DestinoTemp $p @())) "destino comum recusado: $p"
+    }
+
     Write-Host '== Firefox: desfazer devolve o valor que ja existia (perfil falso)'
     $perfil = Pasta 'ff\perfil'; $pj = "$perfil\prefs.js"
     $orig = 'user_pref("dom.ipc.processCount", 2);'; $outra = 'user_pref("outra.coisa", true);'

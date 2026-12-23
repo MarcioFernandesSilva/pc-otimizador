@@ -24,6 +24,12 @@ vinha com a Lixeira já marcada na limpeza e com "Sim" já selecionado nas pergu
 - O instalador e o desinstalador pedem para você fechar o app, em vez de encerrá-lo.
 - Alguns textos deixaram de prometer ganhos que não foram medidos.
 
-Feche o PC Otimizador antes de atualizar.
+**Antes de atualizar:** feche o PC Otimizador.
+
+**Bom saber:**
+
+- Os ajustes, a limpeza e o desfazer foram testados só em simulação, sem mudar um Windows de verdade. Antes de aplicar
+  ajustes, crie um ponto de restauração (botão na tela inicial).
+- Criar o ponto de restauração liga a Proteção do Sistema no disco C:, e ela continua ligada depois.
 
 Apagar arquivos continua sem volta. Confira a lista antes de confirmar.

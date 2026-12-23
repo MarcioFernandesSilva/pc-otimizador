@@ -403,6 +403,13 @@ function Get-ServicosTerceiros {
 # ============================================================ Limpeza
 # Pasta local de dados do usuario segundo o Windows (nao segundo a variavel, que pode estar errada)
 function Get-PastaLocalAppData { [Environment]::GetFolderPath('LocalApplicationData') }
+# O destino verdadeiro e uma pasta temporaria reconhecida? As bases sao comparadas como texto, sem seguir
+# atalhos: se o AppData\Local\Temp virou juncao para uma pasta comum, o destino dela nao passa a valer.
+function Test-DestinoTemp([string]$Real, [string[]]$Bases) {
+    foreach ($b in $Bases) { if ($b -and "$Real\".StartsWith("$($b.TrimEnd('\'))\", [StringComparison]::OrdinalIgnoreCase)) { return $true } }
+    # Temp levado para outro lugar: X:\Temp, X:\Tmp ou o Temp de um perfil em outro disco
+    $Real -match '^[A-Za-z]:\\(Temp|Tmp)(\\|$)' -or $Real -match '^[A-Za-z]:\\Users\\[^\\]+\\AppData\\Local\\Temp(\\\d+)?$'
+}
 # So limpa o %TEMP% se ele for uma pasta temporaria reconhecida. Devolve a pasta verdadeira ou o motivo da recusa.
 function Get-TempSeguro([string]$Caminho) {
     function Recusa($m) { [pscustomobject]@{ Pasta = $null; Motivo = $m } }
@@ -420,10 +427,11 @@ function Get-TempSeguro([string]$Caminho) {
             if ("$real\".StartsWith("$q\", [StringComparison]::OrdinalIgnoreCase) -or "$q\".StartsWith("$real\", [StringComparison]::OrdinalIgnoreCase)) { return Recusa "é, contém ou fica dentro da pasta pessoal $q" }
         }
         $la = Get-PastaLocalAppData
-        $bases = @(Get-ComCaminhoReal @($(if ($la) { "$la\Temp" }), $(if ($env:SystemRoot) { "$env:SystemRoot\Temp" })))
-        $ok = $real -match '^[A-Za-z]:\\(Temp|Tmp)(\\|$)'
-        foreach ($b in $bases) { if ("$real\".StartsWith("$b\", [StringComparison]::OrdinalIgnoreCase)) { $ok = $true } }
-        if (-not $ok) { return Recusa 'não é uma pasta temporária reconhecida' }
+        $bases = @($(if ($la) { "$la\Temp" }), $(if ($env:SystemRoot) { "$env:SystemRoot\Temp" }))
+        if (-not (Test-DestinoTemp $real $bases)) {
+            if ($real -ne $full) { return Recusa "ela leva para '$real', que não é uma pasta temporária reconhecida" }
+            return Recusa 'não é uma pasta temporária reconhecida'
+        }
         [pscustomobject]@{ Pasta = $real; Motivo = $null }
     } catch { Recusa "não consegui conferir: $($_.Exception.Message)" }
 }
