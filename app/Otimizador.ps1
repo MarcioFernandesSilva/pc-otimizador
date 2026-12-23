@@ -86,7 +86,7 @@ function New-Linha($Painel, $Titulo, $Desc, $Aviso, [bool]$Marcado, $Dados) {
     $marcar = { $c = $this; if ($c -isnot [Windows.Controls.CheckBox]) { return }; $c.Tag.Borda.BorderBrush = $(if ([bool]$c.IsChecked -ne $c.Tag.Inicial) { $CorAcento } else { $CorBorda }) }
     $cb.Add_Checked($marcar); $cb.Add_Unchecked($marcar)
     $b.Tag = $cb
-    $b.Add_MouseLeftButtonUp({ param($s, $e) if ($e.OriginalSource -isnot [Windows.Controls.CheckBox] -and -not ($e.OriginalSource -is [Windows.Controls.Primitives.ToggleButton])) { $s.Tag.IsChecked = -not $s.Tag.IsChecked } })
+    $b.Add_MouseLeftButtonUp({ param($s, $e) if ($e.OriginalSource -isnot [Windows.Controls.CheckBox] -and -not ($e.OriginalSource -is [Windows.Controls.Primitives.ToggleButton]) -and $s.Tag.IsEnabled) { $s.Tag.IsChecked = -not $s.Tag.IsChecked } })
     [void]$Painel.Children.Add($b)
     $cb
 }
@@ -198,7 +198,9 @@ $script:LimpezaCtl = @()
 function Build-Limpeza {
     $UI.LimpezaLista.Children.Clear(); $script:LimpezaCtl = @()
     foreach ($it in Get-ItensLimpeza) {
-        $script:LimpezaCtl += New-Linha $UI.LimpezaLista $it.Nome 'calculando...' $it.Aviso ([bool]$it.Marcado) $it
+        $cx = New-Linha $UI.LimpezaLista $it.Nome 'calculando...' $it.Aviso ([bool]$it.Marcado) $it
+        if ($it.Bloqueado) { $cx.IsEnabled = $false }
+        $script:LimpezaCtl += $cx
     }
     Measure-Limpeza
     $hib = "$env:SystemDrive\hiberfil.sys"
@@ -750,7 +752,7 @@ $UI.BtnReiniciarExplorer.Add_Click({
 $UI.BtnAppsRemover.Add_Click({
     $sel = @($script:ChecksApps | Where-Object { $_.IsChecked })
     if (-not $sel) { Log 'Marque os apps que quer remover.'; return }
-    if ((Perguntar ("Remover estes apps?`n`n" + (($sel | ForEach-Object { "  $($_.Tag.Dados.Nome)" }) -join "`n") + "`n`nDá para reinstalar depois pela Microsoft Store.")) -ne 'Yes') { return }
+    if ((Perguntar ("Remover estes apps?`n`n" + (($sel | ForEach-Object { "  $($_.Tag.Dados.Nome)" }) -join "`n") + "`n`nSó dá para reinstalar pela Microsoft Store se o app ainda estiver lá, e os dados dele podem se perder.")) -ne 'Yes') { return }
     Start-Jornal 'Remover apps'
     foreach ($c in $sel) { try { Remove-App $c.Tag.Dados.Pacote $c.Tag.Dados.Nome; Log "App removido: $($c.Tag.Dados.Nome)" } catch { Log "ERRO ao remover $($c.Tag.Dados.Nome): $_" }; Update-Tela }
     Stop-Jornal; Build-Apps; Update-Sessoes

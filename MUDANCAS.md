@@ -18,4 +18,12 @@ vinha com a Lixeira já marcada na limpeza e com "Sim" já selecionado nas pergu
 - Enquanto verifica uma pasta grande, o app mostra "Verificando..." e a janela continua respondendo.
 - Antes de limpar dados de sites, o app avisa o que pode ser perdido.
 
+- A limpeza do %TEMP% só roda se a variável apontar para uma pasta temporária de verdade; senão o app explica e não limpa.
+- Desfazer os ajustes do Firefox devolve o valor que você já tinha.
+- Criar o ponto de restauração não deixa mais uma mudança no registro.
+- O instalador e o desinstalador pedem para você fechar o app, em vez de encerrá-lo.
+- Alguns textos deixaram de prometer ganhos que não foram medidos.
+
+Feche o PC Otimizador antes de atualizar.
+
 Apagar arquivos continua sem volta. Confira a lista antes de confirmar.

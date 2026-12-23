@@ -163,6 +163,30 @@ function Remove-PrefsFirefox($Perfil, $Nomes) {
     $linhas = @([IO.File]::ReadAllLines($pj) | Where-Object { -not (Test-LinhaPref $_ $Nomes) })
     [IO.File]::WriteAllLines($pj, [string[]]$linhas)
 }
+function Get-LinhasPref($Arquivo, $Nomes) {
+    if (-not (Test-Path -LiteralPath $Arquivo)) { return }
+    [IO.File]::ReadAllLines($Arquivo) | Where-Object { Test-LinhaPref $_ $Nomes }
+}
+function Add-PrefsFirefox($Perfil, $Linhas) {
+    if (-not @($Linhas).Count) { return }
+    $pj = Join-Path $Perfil 'prefs.js'
+    $todas = @(if (Test-Path -LiteralPath $pj) { [IO.File]::ReadAllLines($pj) }) + @($Linhas)
+    [IO.File]::WriteAllLines($pj, [string[]]$todas)
+}
+# O registro mais novo feito quando o app ainda nao tinha mexido nestas preferencias (o valor da pessoa)
+function Find-OriginalFirefox($Perfil, $Nomes) {
+    foreach ($d in Get-ChildItem -LiteralPath (Get-PastaBackups) -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending) {
+        foreach ($f in Get-ChildItem -LiteralPath $d.FullName -Filter 'mudancas*.json' -ErrorAction SilentlyContinue) {
+            $j = Get-Content -Raw -LiteralPath $f.FullName | ConvertFrom-Json
+            foreach ($m in @($j.Itens | ForEach-Object { $_ })) {
+                if ($m.Tipo -ne 'FirefoxPref' -or $m.Perfil -ne $Perfil -or (@($m.Nomes) -join ',') -ne (@($Nomes) -join ',')) { continue }
+                $uj = if ($m.UserJsExistia) { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($m.UserJs)) -split "`r?`n" } else { @() }
+                $nossas = @($uj | Where-Object { (Test-LinhaPref $_ $Nomes) -and $_ -match 'PC Otimizador' })
+                if (-not $nossas) { return @{ UserJs = @($uj | Where-Object { Test-LinhaPref $_ $Nomes }); Prefs = @($m.PrefsAntes | Where-Object { $_ }) } }
+            }
+        }
+    }
+}
 function Test-PrefsFirefox($Prefs) {
     $perfis = @(Get-PerfisFirefox); if (-not $perfis) { return $false }
     foreach ($p in $perfis) {
@@ -177,10 +201,14 @@ function Set-PrefsFirefox($Prefs, [bool]$Ligar) {
     $nomes = @($Prefs.Keys)
     foreach ($p in Get-PerfisFirefox) {
         $uj = Join-Path $p 'user.js'; $existia = Test-Path -LiteralPath $uj
-        Add-Jornal @{ Tipo = 'FirefoxPref'; Perfil = $p; Nomes = $nomes; UserJsExistia = $existia; UserJs = $(if ($existia) { [Convert]::ToBase64String([IO.File]::ReadAllBytes($uj)) } else { $null }) }
+        $original = if (-not $Ligar) { Find-OriginalFirefox $p $nomes }   # antes de anotar esta mudanca
+        Add-Jornal @{ Tipo = 'FirefoxPref'; Perfil = $p; Nomes = $nomes; PrefsAntes = [string[]]@(Get-LinhasPref (Join-Path $p 'prefs.js') $nomes); UserJsExistia = $existia; UserJs = $(if ($existia) { [Convert]::ToBase64String([IO.File]::ReadAllBytes($uj)) } else { $null }) }
         $linhas = @(if ($existia) { [IO.File]::ReadAllLines($uj) | Where-Object { -not (Test-LinhaPref $_ $nomes) } })
         if ($Ligar) { foreach ($k in $nomes) { $linhas += "user_pref(`"$k`", $(Format-PrefFirefox $Prefs[$k])); // PC Otimizador" } }
-        else { Remove-PrefsFirefox $p $nomes }
+        else {
+            Remove-PrefsFirefox $p $nomes
+            if ($original) { Add-PrefsFirefox $p $original.Prefs; $linhas += @($original.UserJs) }
+        }
         if ($linhas.Count) { [IO.File]::WriteAllLines($uj, [string[]]$linhas) } elseif ($existia) { Remove-Item -LiteralPath $uj -Force }
     }
 }
@@ -196,8 +224,8 @@ $PrefFfProc = [ordered]@{ 'dom.ipc.processCount' = 4 }
 $PrefFfCache = [ordered]@{ 'browser.cache.disk.smart_size.enabled' = $false; 'browser.cache.disk.capacity' = 524288 }
 
 $script:Catalogo += @(
-    @{ Id = 'ff_proc'; Grupo = 'Navegadores'; Requer = $ffExe; Nome = 'Firefox: usar menos processos (gasta menos RAM)'
-       Desc = 'Reduz de 8 para 4 os processos que o Firefox usa para as abas. Com muitas abas abertas, economiza centenas de MB de RAM. Vale ao reabrir o Firefox.'
+    @{ Id = 'ff_proc'; Grupo = 'Navegadores'; Requer = $ffExe; Nome = 'Firefox: usar menos processos (pode gastar menos RAM)'
+       Desc = 'Reduz de 8 para 4 os processos que o Firefox usa para as abas. Com muitas abas abertas, pode gastar menos RAM. Vale ao reabrir o Firefox.'
        Get = { Test-PrefsFirefox $PrefFfProc }; On = { Set-PrefsFirefox $PrefFfProc $true }; Off = { Set-PrefsFirefox $PrefFfProc $false } }
     @{ Id = 'ff_cache'; Grupo = 'Navegadores'; Requer = $ffExe; Nome = 'Firefox: limitar o cache em disco a 512 MB'
        Desc = 'Hoje o Firefox decide sozinho e chega a passar de 1 GB. Com o limite, o cache nunca passa de 512 MB. Vale ao reabrir o Firefox.'

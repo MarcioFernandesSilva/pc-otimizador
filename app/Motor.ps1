@@ -179,6 +179,7 @@ function Restore-Item($m) {
                 [IO.File]::WriteAllBytes($uj, [Convert]::FromBase64String($m.UserJs))
             } elseif (Test-Path -LiteralPath $uj) { Remove-Item -LiteralPath $uj -Force -ErrorAction Stop }
             Remove-PrefsFirefox $m.Perfil @($m.Nomes)
+            Add-PrefsFirefox $m.Perfil @($m.PrefsAntes | Where-Object { $_ })   # o que a pessoa ja tinha no prefs.js
             if ($m.UserJsExistia) { if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($uj)) -ne $m.UserJs) { throw 'o user.js não voltou ao que era' } }
             elseif (Test-Path -LiteralPath $uj) { throw 'o user.js não foi removido' }
             "Firefox: preferências restauradas em $(Split-Path $m.Perfil -Leaf)"
@@ -204,9 +205,17 @@ function Undo-Sessao($Dir) {
 # ============================================================ Ponto de restauracao
 function New-PontoRestauracao {
     Enable-ComputerRestore -Drive "$env:SystemDrive\" -ErrorAction SilentlyContinue
-    New-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore' -Name SystemRestorePointCreationFrequency -Value 0 -PropertyType DWord -Force | Out-Null
     $desc = "PC Otimizador $(Get-Date -Format 'dd/MM HH:mm')"
-    Checkpoint-Computer -Description $desc -RestorePointType MODIFY_SETTINGS
+    # O Windows so deixa um ponto por dia: o limite e tirado so para este ponto e volta logo depois
+    $chave = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore'; $nome = 'SystemRestorePointCreationFrequency'
+    $antes = Read-RegBruto $chave $nome
+    try {
+        New-ItemProperty -LiteralPath $chave -Name $nome -Value 0 -PropertyType DWord -Force | Out-Null
+        Checkpoint-Computer -Description $desc -RestorePointType MODIFY_SETTINGS
+    } finally {
+        if ($antes.Existe) { New-ItemProperty -LiteralPath $chave -Name $nome -Value $antes.Valor -PropertyType DWord -Force | Out-Null }
+        else { Remove-ItemProperty -LiteralPath $chave -Name $nome -ErrorAction SilentlyContinue }
+    }
     $ult = Get-ComputerRestorePoint | Select-Object -Last 1
     if ($ult.Description -ne $desc) { throw 'O Windows não criou o ponto (Proteção do Sistema desligada no disco C:?)' }
     "Ponto de restauracao criado: $desc"
@@ -392,10 +401,39 @@ function Get-ServicosTerceiros {
 }
 
 # ============================================================ Limpeza
+# Pasta local de dados do usuario segundo o Windows (nao segundo a variavel, que pode estar errada)
+function Get-PastaLocalAppData { [Environment]::GetFolderPath('LocalApplicationData') }
+# So limpa o %TEMP% se ele for uma pasta temporaria reconhecida. Devolve a pasta verdadeira ou o motivo da recusa.
+function Get-TempSeguro([string]$Caminho) {
+    function Recusa($m) { [pscustomobject]@{ Pasta = $null; Motivo = $m } }
+    try {
+        if (-not "$Caminho".Trim()) { return Recusa 'a variável TEMP está vazia' }
+        if ($Caminho -notmatch '^[A-Za-z]:[\\/]') { return Recusa 'não é um caminho completo num disco deste PC' }
+        if (@($Caminho -split '[\\/]' | Where-Object { $_ -match '[. ]$' })) { return Recusa 'tem nome terminado em ponto ou espaço' }
+        $full = [IO.Path]::GetFullPath($Caminho).TrimEnd('\')
+        if ($full -match '^[A-Za-z]:$') { return Recusa 'é a raiz de um disco' }
+        if (-not (Test-Path -LiteralPath $full -PathType Container)) { return Recusa 'a pasta não existe' }
+        $real = [Protecao]::CaminhoReal($full)
+        if (-not $real -or $real.StartsWith('\\')) { return Recusa 'não consegui conferir a pasta neste PC' }
+        $real = $real.TrimEnd('\')
+        foreach ($q in Get-PastasPessoais) {
+            if ("$real\".StartsWith("$q\", [StringComparison]::OrdinalIgnoreCase) -or "$q\".StartsWith("$real\", [StringComparison]::OrdinalIgnoreCase)) { return Recusa "é, contém ou fica dentro da pasta pessoal $q" }
+        }
+        $la = Get-PastaLocalAppData
+        $bases = @(Get-ComCaminhoReal @($(if ($la) { "$la\Temp" }), $(if ($env:SystemRoot) { "$env:SystemRoot\Temp" })))
+        $ok = $real -match '^[A-Za-z]:\\(Temp|Tmp)(\\|$)'
+        foreach ($b in $bases) { if ("$real\".StartsWith("$b\", [StringComparison]::OrdinalIgnoreCase)) { $ok = $true } }
+        if (-not $ok) { return Recusa 'não é uma pasta temporária reconhecida' }
+        [pscustomobject]@{ Pasta = $real; Motivo = $null }
+    } catch { Recusa "não consegui conferir: $($_.Exception.Message)" }
+}
+
 function Get-ItensLimpeza {
     $la = $env:LOCALAPPDATA
+    $tmp = Get-TempSeguro $env:TEMP
     @(
-        @{ Id = 'tempu'; Nome = 'Temporários do usuário (%TEMP%)'; Pastas = @($env:TEMP); Marcado = $true }
+        @{ Id = 'tempu'; Nome = 'Temporários do usuário (%TEMP%)'; Pastas = @($tmp.Pasta | Where-Object { $_ }); Marcado = [bool]$tmp.Pasta; Bloqueado = $tmp.Motivo
+           Aviso = $(if ($tmp.Motivo) { "esta pasta não será limpa. A variável TEMP do Windows aponta para '$env:TEMP': $($tmp.Motivo). Corrija a variável TEMP para voltar a limpar." }) }
         @{ Id = 'tempw'; Nome = 'Temporários do Windows (C:\Windows\Temp)'; Pastas = @("$env:SystemRoot\Temp"); Marcado = $true }
         @{ Id = 'lixeira'; Nome = 'Lixeira'; Lixeira = $true; Marcado = $false; Aviso = 'Esvazia a Lixeira de todos os discos, inclusive o que você moveu pelo analisador.' }
         @{ Id = 'wu'; Nome = 'Downloads antigos do Windows Update'; Pastas = @("$env:SystemRoot\SoftwareDistribution\Download"); Servicos = @('wuauserv', 'bits'); Marcado = $true }
@@ -526,8 +564,8 @@ function Get-MotivoBloqueio([string]$Caminho) {
 
         $dentro = Get-RaizesProtegidas | Where-Object { $_.StartsWith("$real\", [StringComparison]::OrdinalIgnoreCase) } | Select-Object -First 1
         if ($dentro) { return "Contém uma pasta protegida: $dentro" }
-        $tmp = if ($env:TEMP) { [Protecao]::CaminhoReal($env:TEMP) }
-        $temporario = [bool]($tmp -and "$real\".StartsWith($tmp.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase))
+        $tmp = (Get-TempSeguro $env:TEMP).Pasta
+        $temporario = [bool]($tmp -and "$real\".StartsWith("$tmp\", [StringComparison]::OrdinalIgnoreCase))
         $achado = [Protecao]::Procurar($real, $temporario)
         if ($achado) {
             $oque = @{ disco = 'um disco virtual (Docker, WSL ou máquina virtual)'; git = 'o histórico Git de um projeto'; jogo = 'um jogo instalado por launcher'

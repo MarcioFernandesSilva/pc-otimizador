@@ -17,8 +17,14 @@ if (-not $Silencioso) {
     $r = [Windows.MessageBox]::Show("Desinstalar o PC Otimizador?`n`nAs configurações que você mudou com ele continuam como estão. Se quiser voltar alguma, use 'Backup e desfazer' ANTES de desinstalar, porque o histórico de mudanças é apagado junto.", 'PC Otimizador', 'YesNo', 'Question', 'No')
     if ($r -ne 'Yes') { exit }
 }
-Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*PC-Otimizador*Otimizador.ps1*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-Start-Sleep 1
+# Nunca fecha o app a forca: pede para a pessoa fechar. Acha pela janela, mesmo aberto como administrador.
+function Get-AppAberto { Get-Process -Name powershell -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $PID -and $_.MainWindowTitle -eq 'PC Otimizador' } }
+function Request-Fechar { [Windows.MessageBox]::Show('O PC Otimizador está aberto. Feche a janela dele e clique em OK para desinstalar. Cancelar desiste.', 'PC Otimizador', 'OKCancel', 'Warning', 'Cancel') }
+function Wait-AppFechado([bool]$Silencioso) {
+    while (Get-AppAberto) { if ($Silencioso -or (Request-Fechar) -ne 'OK') { return $false } }
+    $true
+}
+if (-not (Wait-AppFechado $Silencioso)) { exit 1 }
 Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'PC Otimizador.lnk') -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path ([Environment]::GetFolderPath('Programs')) 'PC Otimizador') -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\PCOtimizador' -Recurse -Force -ErrorAction SilentlyContinue

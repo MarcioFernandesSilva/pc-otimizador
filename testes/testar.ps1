@@ -33,6 +33,8 @@ try {
     $script:BasePerfis = "$T\perfis"; $script:Registrados = @()
     function Get-BaseDePerfis { $script:BasePerfis }   # nunca os perfis reais
     function Get-PerfisRegistrados { $script:Registrados }
+    function Get-PastaLocalAppData { $env:LOCALAPPDATA }   # nunca o AppData real
+    [void](New-Item -ItemType Directory -Force $env:TEMP)
 
     Write-Host '== Exclusao: o que esta dentro barra a pasta inteira'
     $casos = [ordered]@{
@@ -214,6 +216,96 @@ try {
     Confere @{ Tipo = 'Energia'; Antigo = $guid } $true 'plano conferido' @{ 'powercfg' = { $global:LASTEXITCODE = 0 }; 'Get-PlanoAtivo' = { '381b4222-f694-41f0-9685-ff5bb260df2e' } }
     Confere @{ Tipo = 'App'; Nome = 'n'; Pacote = 'p' } $false 'app removido que nao voltou nao conta como desfeito' @{ 'Get-AppxPackage' = {} }
     Confere @{ Tipo = 'Inventado' } $false 'tipo desconhecido: backup mantido' @{}
+
+    Write-Host '== Limpeza do %TEMP%: so em pasta temporaria reconhecida'
+    function Item-Temp { Get-ItensLimpeza | Where-Object { $_.Id -eq 'tempu' } }
+    $env:USERPROFILE = "$T\user"; $env:LOCALAPPDATA = "$T\user\AppData\Local"
+    $tempBom = "$T\user\AppData\Local\Temp"
+    $doc = Novo 'user\Documents\importante\tese.docx'
+    $solto = Novo 'qualquer\outra\relatorio.docx'
+    [void](Pasta 'pf\App')
+    $jt = Juncao 'juncaotemp' "$T\user\Documents\importante"
+    $jd = Juncao 'user\AppData\Local\Temp\para-docs' "$T\user\Documents\importante"
+    $ruins = [ordered]@{
+        'vazio' = ''; 'so espacos' = '   '; 'relativo' = 'temp'; 'relativo com disco' = 'C:temp'; 'raiz de unidade' = "$env:SystemDrive\"; 'rede' = '\\servidor\temp'
+        'perfil' = "$T\user"; 'documentos' = "$T\user\Documents\importante"; 'Windows' = $env:SystemRoot; 'Program Files' = "$env:SystemDrive\Program Files"
+        'pasta qualquer' = "$T\qualquer\outra"; 'juncao para documentos' = $jt; 'juncao dentro do Temp para documentos' = $jd; 'nao existe' = "$tempBom\nao-existe"
+    }
+    foreach ($k in $ruins.Keys) {
+        $env:TEMP = $ruins[$k]; $it = Item-Temp
+        Assert (-not $it.Marcado -and @($it.Pastas).Count -eq 0 -and $it.Bloqueado -and $it.Aviso -like '*não será limpa*') "TEMP recusado: $k"
+    }
+    $env:TEMP = "$T\user\Documents\importante"; [void](Invoke-ItemLimpeza (Item-Temp))
+    $env:TEMP = "$T\qualquer\outra"; [void](Invoke-ItemLimpeza (Item-Temp))
+    Assert ((Test-Path $doc) -and (Test-Path $solto)) 'limpar com TEMP errado nao apaga nada'
+    [IO.Directory]::Delete($jd, $false)
+    $env:TEMP = $tempBom; $lixo = Novo 'user\AppData\Local\Temp\lixo\a.tmp'; $it = Item-Temp
+    Assert ($it.Marcado -and -not $it.Bloqueado -and @($it.Pastas)[0] -eq [Protecao]::CaminhoReal($tempBom)) 'TEMP normal aceito e marcado'
+    [void](Invoke-ItemLimpeza $it)
+    Assert (-not (Test-Path $lixo) -and (Test-Path $doc)) 'TEMP normal e limpo'
+
+    Write-Host '== Firefox: desfazer devolve o valor que ja existia (perfil falso)'
+    $perfil = Pasta 'ff\perfil'; $pj = "$perfil\prefs.js"
+    $orig = 'user_pref("dom.ipc.processCount", 2);'; $outra = 'user_pref("outra.coisa", true);'
+    Set-Raiz "$T\raizff"
+    function Ler { @(if (Test-Path $pj) { [IO.File]::ReadAllLines($pj) }) }
+    & {
+        function Get-PerfisFirefox { $perfil }
+        function Get-Process { }
+        $prefs = [ordered]@{ 'dom.ipc.processCount' = 4 }
+        [IO.File]::WriteAllLines($pj, [string[]]@($outra, $orig))
+        Start-Jornal 'ff'; Set-PrefsFirefox $prefs $true; $dir = $script:Jornal.Dir; Stop-Jornal
+        [IO.File]::WriteAllLines($pj, [string[]]@($outra, 'user_pref("dom.ipc.processCount", 4);'))   # o Firefox abriu e copiou o user.js
+        [void](Undo-Sessao $dir)
+        Assert ((Ler) -contains $orig -and (Ler) -contains $outra -and @(Ler).Count -eq 2 -and -not (Test-Path "$perfil\user.js")) 'desfazer da sessao devolve o valor antigo do prefs.js'
+        Start-Sleep -Milliseconds 20
+        Start-Jornal 'ff'; Set-PrefsFirefox $prefs $true; Stop-Jornal
+        [IO.File]::WriteAllLines($pj, [string[]]@($outra, 'user_pref("dom.ipc.processCount", 4);'))
+        Start-Sleep -Milliseconds 20
+        Start-Jornal 'ff'; Set-PrefsFirefox $prefs $false; Stop-Jornal
+        Assert ((Ler) -contains $orig -and -not (Test-Path "$perfil\user.js")) 'desmarcar o ajuste tambem devolve o valor antigo'
+    }
+
+    Write-Host '== Ponto de restauracao (tudo falso)'
+    foreach ($caso in @{ Existe = $false }, @{ Existe = $true; Valor = 1440 }) {
+        foreach ($erro in $false, $true) {
+            $script:Reg = if ($caso.Existe) { $caso.Valor } else { $null }; $script:NoPonto = 'x'
+            & {
+                function Enable-ComputerRestore { }
+                function Read-RegBruto { $caso }
+                function New-ItemProperty { param($LiteralPath, $Name, $Value, $PropertyType, [switch]$Force) $script:Reg = $Value }
+                function Remove-ItemProperty { $script:Reg = $null }
+                function Checkpoint-Computer { param($Description, $RestorePointType) $script:NoPonto = $script:Reg; $script:Desc = $Description; if ($erro) { throw 'falha falsa' } }
+                function Get-ComputerRestorePoint { [pscustomobject]@{ Description = $script:Desc } }
+                try { [void](New-PontoRestauracao) } catch {}
+            }
+            $esperado = if ($caso.Existe) { $caso.Valor } else { $null }
+            Assert ($script:NoPonto -eq 0 -and $script:Reg -eq $esperado) "registro volta ao que era (existia=$($caso.Existe), falha=$erro)"
+        }
+    }
+
+    Write-Host '== Textos sem promessa'
+    $textos = (Get-Content -Raw -Encoding UTF8 "$repo\app\Otimizador.ps1") + (Get-Content -Raw -Encoding UTF8 "$repo\app\Janela.xaml") + (Get-Content -Raw -Encoding UTF8 "$repo\app\Programas.ps1")
+    Assert ($textos -notmatch 'boot mais r|mais responsivo|economiza centenas') 'sem promessa de desempenho nao medido'
+    Assert ($textos -match 'se o app ainda estiver l' -and $textos -notmatch 'Dá para reinstalar depois') 'remover apps nao promete a Store'
+
+    Write-Host '== Instalador e desinstalador com o app aberto (janela falsa)'
+    foreach ($s in 'Instalar.ps1', 'Desinstalar.ps1') {
+        $arq = "$repo\instalador\$s"
+        $ast = [Management.Automation.Language.Parser]::ParseFile($arq, [ref]$null, [ref]$null)
+        $funcs = $ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Get-AppAberto', 'Request-Fechar', 'Wait-AppFechado' }, $true)
+        Assert (@($funcs).Count -eq 3 -and (Get-Content -Raw $arq) -notmatch 'Stop-Process') "$($s): nao encerra processo a forca"
+        & {
+            foreach ($f in $funcs) { . ([scriptblock]::Create($f.Extent.Text)) }
+            function Get-Process { param($Name, $ErrorAction) if ($script:Aberto) { [pscustomobject]@{ Id = 0; MainWindowTitle = 'PC Otimizador' } } }
+            function Request-Fechar { $script:Perguntas++; if ($script:Resposta -eq 'OK') { $script:Aberto = $false }; $script:Resposta }
+            $script:Aberto = $true; $script:Perguntas = 0; $script:Resposta = 'Cancel'
+            Assert (-not (Wait-AppFechado $false) -and $script:Perguntas -eq 1) "$($s): cancelar desiste"
+            Assert (-not (Wait-AppFechado $true) -and $script:Perguntas -eq 1) "$($s): silencioso com app aberto desiste"
+            $script:Resposta = 'OK'
+            Assert ((Wait-AppFechado $false) -and $script:Perguntas -eq 2) "$($s): fechou e clicou OK, segue"
+        }
+    }
 
     Write-Host '== Fechar programas (processos falsos)'
     $script:EsperaFechar = 0

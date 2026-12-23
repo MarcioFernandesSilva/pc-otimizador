@@ -13,15 +13,16 @@ $Versao = (Get-Content -Raw (Join-Path $Origem 'versao.txt')).Trim()
 
 function Show-Msg($t, $icone = 'Information') { if (-not $Silencioso) { [void][Windows.MessageBox]::Show($t, 'PC Otimizador', 'OK', $icone) } }
 
+# Nunca fecha o app a forca: pede para a pessoa fechar. Acha pela janela, mesmo aberto como administrador.
+function Get-AppAberto { Get-Process -Name powershell -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $PID -and $_.MainWindowTitle -eq 'PC Otimizador' } }
+function Request-Fechar { [Windows.MessageBox]::Show('O PC Otimizador está aberto. Feche a janela dele e clique em OK para atualizar. Cancelar desiste.', 'PC Otimizador', 'OKCancel', 'Warning', 'Cancel') }
+function Wait-AppFechado([bool]$Silencioso) {
+    while (Get-AppAberto) { if ($Silencioso -or (Request-Fechar) -ne 'OK') { return $false } }
+    $true
+}
+
 try {
-    # Se o app estiver aberto, os arquivos ficam em uso
-    $aberto = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*PC-Otimizador*Otimizador.ps1*' }
-    if ($aberto -and -not $Silencioso) {
-        $r = [Windows.MessageBox]::Show('O PC Otimizador está aberto. Fechar para atualizar?', 'PC Otimizador', 'YesNo', 'Question', 'No')
-        if ($r -ne 'Yes') { exit 1 }
-        $aberto | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-        Start-Sleep 1
-    }
+    if (-not (Wait-AppFechado $Silencioso)) { exit 1 }
 
     # Copia os arquivos (backups, relatorios e logs de uma instalacao anterior sao mantidos)
     $app = Join-Path $Destino 'app'

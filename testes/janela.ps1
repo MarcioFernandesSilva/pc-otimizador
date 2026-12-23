@@ -106,7 +106,8 @@ function Get-DiscosVirtuais { [pscustomobject]@{ Nome = 'Docker (teste)'; Caminh
 function Invoke-VarreduraSeguranca { Anota 'varredura'; 'Varredura falsa: nada encontrado.' }
 function Get-MpThreatDetection { }
 $script:ItensReais = ${function:Get-ItensLimpeza}
-function Get-ItensLimpeza { foreach ($i in (& $script:ItensReais)) { $i.Pastas = @($env:TEMP); $i.Remove('Arquivos'); $i.Remove('Servicos'); $i } }
+function Get-ItensLimpeza { foreach ($i in (& $script:ItensReais)) { if (-not $i.Bloqueado) { $i.Pastas = @($env:TEMP) }; $i.Remove('Arquivos'); $i.Remove('Servicos'); $i } }
+function Get-PastaLocalAppData { "$env:PCOT_ARVORE\sem-temp" }   # faz o %TEMP% de teste parecer mal configurado
 function Measure-ItemLimpeza($it) { 50MB }
 function Invoke-ItemLimpeza($it) { Anota "limpeza $($it.Id)"; 0 }
 function Get-LimpezaProgramas {
@@ -203,6 +204,8 @@ try {
     [void](Esperar { (Texto 'LimpezaInfo') -like 'Selecionado*' })
     $cbs = Todos $CT::CheckBox (El 'Pag1')
     Assert (-not (Marcado $cbs[2])) 'Lixeira vem desmarcada'
+    Assert (-not (Marcado $cbs[0]) -and -not $cbs[0].Current.IsEnabled) 'TEMP mal configurado: item desmarcado e travado'
+    Assert (@(Todos $CT::Text (El 'Pag1') | Where-Object { $_.Current.Name -like '*esta pasta não será limpa*' }).Count -gt 0) 'a tela explica por que o TEMP nao sera limpo'
     Foto 'aba-armazenamento'
     Pergunta 'BtnLimpar' 'Apagar de vez' 7 7 'limpar (sem Lixeira)'
     Marcar $cbs[2]

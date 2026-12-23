@@ -408,7 +408,7 @@
       <ScrollViewer x:Name="Pag4" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
         <StackPanel>
           <TextBlock Style="{StaticResource Titulo}" Text="Inicialização"/>
-          <TextBlock Style="{StaticResource Sub}" Text="Menos coisa abrindo junto com o Windows = boot mais rápido e mais RAM livre para o jogo. Nada é apagado: é o mesmo que desativar no Gerenciador de Tarefas."/>
+          <TextBlock Style="{StaticResource Sub}" Text="Escolha o que abre junto com o Windows. Nada é apagado: é o mesmo que desativar no Gerenciador de Tarefas."/>
           <Border Style="{StaticResource Cartao}">
             <StackPanel>
               <TextBlock Style="{StaticResource H2}" Text="Programas que abrem com o Windows (marcado = abre)"/>
@@ -438,7 +438,7 @@
       <ScrollViewer x:Name="Pag5" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
         <StackPanel>
           <TextBlock Style="{StaticResource Titulo}" Text="Aparência"/>
-          <TextBlock Style="{StaticResource Sub}" Text="Visual mais leve deixa o Windows mais responsivo. Algumas opções só aparecem depois de sair e entrar na conta."/>
+          <TextBlock Style="{StaticResource Sub}" Text="Ajustes para deixar o visual mais simples. Algumas opções só aparecem depois de sair e entrar na conta."/>
           <Border Style="{StaticResource Cartao}"><StackPanel x:Name="Grupo_Aparencia"/></Border>
           <Button x:Name="BtnReiniciarExplorer" Style="{StaticResource Sec}" Content="Reiniciar o Explorer (aplica parte das mudanças na hora)" HorizontalAlignment="Left"/>
         </StackPanel>

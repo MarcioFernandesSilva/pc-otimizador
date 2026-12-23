@@ -30,9 +30,14 @@ function New-Class($Nivel, $Oque, $Dica) { [pscustomobject]@{ Nivel = $Nivel; Oq
 
 # "Pode apagar" (Sim) só vale onde ficam dados de programas e do Windows. Fora daí pode ser arquivo seu,
 # mesmo que se chame temp, cache, .log ou .old.
+function Get-ZonaTemp {
+    $chave = "$env:TEMP|$env:LOCALAPPDATA"
+    if ($script:ZonaTempChave -ne $chave) { $script:ZonaTemp = (Get-TempSeguro $env:TEMP).Pasta; $script:ZonaTempChave = $chave }
+    $script:ZonaTemp
+}
 function Test-ZonaDeProgramas([string]$c) {
     $pessoais = '(?i)\\(Desktop|Área de Trabalho|Downloads|Documents|Documentos|Pictures|Imagens|Videos|Vídeos|Music|Músicas|OneDrive[^\\]*)(\\|$)'
-    foreach ($z in $env:SystemRoot, $env:ProgramData, $env:TEMP, "$env:SystemDrive\Program Files", "$env:SystemDrive\Program Files (x86)") {
+    foreach ($z in $env:SystemRoot, $env:ProgramData, (Get-ZonaTemp), "$env:SystemDrive\Program Files", "$env:SystemDrive\Program Files (x86)") {
         if ($z -and ($c + '\').StartsWith($z.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { return $true }
     }
     if ($c -match '(?i)^[A-Za-z]:\\Users\\[^\\]+\\AppData\\') { return $true }

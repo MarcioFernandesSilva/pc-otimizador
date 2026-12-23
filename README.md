@@ -1,6 +1,6 @@
 # PC Otimizador
 
-App para Windows 10/11 que deixa o PC mais leve, limpa o disco e procura mineradores, **sem overclock**. Os ajustes de configuração ficam registrados para desfazer; **apagar arquivos não tem volta**.
+App para Windows 10/11 que ajusta o Windows, limpa o disco e procura mineradores, **sem overclock**. Os ajustes de configuração ficam registrados para desfazer; **apagar arquivos não tem volta**.
 
 ## ⬇️ [Baixar o PC Otimizador](https://github.com/MarcioFernandesSilva/pc-otimizador/releases/latest/download/PC-Otimizador-Setup.exe)
 
